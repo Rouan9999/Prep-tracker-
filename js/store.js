@@ -33,11 +33,19 @@ const writeLocal = (key, value) => {
   }
 };
 
+// The only answers that mean the sign-in itself is over.
+const ENDED =
+  /refresh_token_(not_found|already_used)|session_(not_found|expired)|user_(not_found|banned)|validation_failed/;
+
 // The function behind API_URL adds the project's real key, so none is needed or sent from here.
-const send = (url, options = {}) => {
+const send = async (url, options = {}) => {
   const headers = new Headers(options.headers);
   headers.delete('apikey');
-  return fetch(url, { ...options, headers });
+  const res = await fetch(url, { ...options, headers });
+  // The library signs the phone out when renewing a sign-in fails for any reason but a lost connection.
+  // A crash or a rate limit passes, so report those the same way and it tries again later.
+  if (res.ok || !String(url).includes('grant_type=refresh_token')) return res;
+  return ENDED.test(await res.clone().text()) ? res : new Response('{}', { status: 503 });
 };
 const client = window.supabase.createClient(API_URL, 'none', {
   auth: { storageKey: AUTH_KEY, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
@@ -190,6 +198,9 @@ export const refresh = () => {
   if (Date.now() - lastLoad > 15000) load();
 };
 
+// Asks the phone not to clear this app's storage, where the sign-in lives, when space runs low.
+const keepStorage = () => navigator.storage?.persist?.().catch(() => {});
+
 export async function signIn(address, password) {
   const { data, error } = await client.auth.signInWithPassword({ email: address.trim(), password });
   if (error) {
@@ -202,7 +213,7 @@ export async function signIn(address, password) {
     loaded = false;
     owner = data.user.id;
   }
-  navigator.storage?.persist?.();
+  keepStorage();
   onChange();
   flush();
   load();
@@ -227,6 +238,7 @@ export function start(callbacks) {
     loaded = true;
   }
   owner ??= readLocal(AUTH_KEY)?.user?.id || null;
+  if (signedIn()) keepStorage();
   client.auth.onAuthStateChange(event => {
     if (event !== 'SIGNED_OUT') return;
     server = empty();
