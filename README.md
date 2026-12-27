@@ -11,7 +11,8 @@ database, which only answers the signed-in owner.
 | `js/app.js` | The screens |
 | `js/store.js` | Sign-in, saving, offline copies |
 | `js/config.js` | The address the app talks to |
-| `css/app.css` | The look. Every color comes from one hue, `--h` |
+| `css/app.css` | The look. One block of colors per theme at the top |
+| `img/` | The mountains: one picture for the shape, one for the light, colored by the theme |
 | `sw.js` | Keeps the app on the phone so it opens without a signal |
 | `supabase/migrations/` | The table and its access rules |
 | `supabase/functions/prep/` | The only way in: passes on sign-ins and the owner's own entries |
