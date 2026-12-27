@@ -1,6 +1,6 @@
 // Saved data. Every change is a small patch, kept on this phone until the database confirms it,
 // and everything already loaded is cached so the app opens at once, with or without a signal.
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { API_URL } from './config.js';
 
 const KINDS = ['days', 'logs', 'plan', 'settings'];
 const AUTH_KEY = 'prep-auth';
@@ -33,11 +33,16 @@ const writeLocal = (key, value) => {
   }
 };
 
-const client = SUPABASE_URL
-  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-      auth: { storageKey: AUTH_KEY, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
-    })
-  : null;
+// The function behind API_URL adds the project's real key, so none is needed or sent from here.
+const send = (url, options = {}) => {
+  const headers = new Headers(options.headers);
+  headers.delete('apikey');
+  return fetch(url, { ...options, headers });
+};
+const client = window.supabase.createClient(API_URL, 'none', {
+  auth: { storageKey: AUTH_KEY, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  global: { fetch: send },
+});
 
 const empty = () => ({ days: {}, logs: {}, plan: {}, settings: {} });
 let server = empty();
@@ -61,7 +66,7 @@ const keepPending = () => {
 };
 const keepCache = () => writeLocal(CACHE_KEY, { owner, server });
 
-export const signedIn = () => !!client && !!readLocal(AUTH_KEY);
+export const signedIn = () => !!readLocal(AUTH_KEY);
 export const isLoaded = () => loaded;
 export const unsaved = () => Object.keys(pending).length + Object.keys(flying).length;
 export const email = () => readLocal(AUTH_KEY)?.user?.email || '';
@@ -186,7 +191,6 @@ export const refresh = () => {
 };
 
 export async function signIn(address, password) {
-  if (!client) return 'The app isn’t connected to its database yet.';
   const { data, error } = await client.auth.signInWithPassword({ email: address.trim(), password });
   if (error) {
     if (error.code === 'invalid_credentials') return 'That email or password isn’t right.';
@@ -222,7 +226,6 @@ export function start(callbacks) {
     owner = cache.owner;
     loaded = true;
   }
-  if (!client) return;
   owner ??= readLocal(AUTH_KEY)?.user?.id || null;
   client.auth.onAuthStateChange(event => {
     if (event !== 'SIGNED_OUT') return;

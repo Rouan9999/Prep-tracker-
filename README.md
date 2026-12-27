@@ -10,10 +10,11 @@ database, which only answers the signed-in owner.
 | --- | --- |
 | `js/app.js` | The screens |
 | `js/store.js` | Sign-in, saving, offline copies |
-| `js/config.js` | The Supabase address and publishable key |
+| `js/config.js` | The address the app talks to |
 | `css/app.css` | The look. Every color comes from one hue, `--h` |
 | `sw.js` | Keeps the app on the phone so it opens without a signal |
-| `supabase/migrations/` | The table, its access rules and the one-account lock |
+| `supabase/migrations/` | The table and its access rules |
+| `supabase/functions/prep/` | The only way in: passes on sign-ins and the owner's own entries |
 
 ## Changing the app
 
@@ -23,6 +24,9 @@ database, which only answers the signed-in owner.
 
 ## Setting up the database
 
-1. Run the files in `supabase/migrations/` in order.
-2. Add one user under Authentication, Users, with "Auto Confirm User" on. The database refuses a second one.
-3. Put the project's address and publishable key in `js/config.js`. Never put a secret key there.
+1. Run the file in `supabase/migrations/`.
+2. Deploy `supabase/functions/prep` with JWT verification off. It has to answer before anyone is signed in,
+   and it checks every other request for a sign-in itself.
+3. Add one user under Authentication, Users, with "Auto Confirm User" on.
+
+The project's API keys must never appear in this repository. The app doesn't need one.
