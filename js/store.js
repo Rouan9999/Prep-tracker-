@@ -186,6 +186,7 @@ export const refresh = () => {
 };
 
 export async function signIn(address, password) {
+  if (!client) return 'The app isn’t connected to its database yet.';
   const { data, error } = await client.auth.signInWithPassword({ email: address.trim(), password });
   if (error) {
     if (error.code === 'invalid_credentials') return 'That email or password isn’t right.';
