@@ -1,4 +1,5 @@
 // The screens. Views are plain HTML strings, redrawn after every change except while a field is being typed in.
+import { drawFigures, facing, lit, litGroups, volume } from './body.js';
 import { doc, email, has, ids, isLoaded, merge, save, signedIn, signIn, signOut, start } from './store.js';
 
 const $ = s => document.querySelector(s),
@@ -61,9 +62,11 @@ let tab = 'today',
   cur = {},
   pos = {},
   draft = {},
-  over = false,
+  over = null,
   range = 28,
   exName = '',
+  food = '',
+  arg = '',
   stale = false;
 const cfg = () => merge({ unit: 'lb', supps: [] }, doc('settings', 'app'));
 const goalOn = d => {
@@ -235,20 +238,26 @@ const picker = () =>
 const backTo = () =>
   date === today() ? '' : '<button data-a="now" style="display:block;margin:14px auto 0">Back to today</button>';
 const top_ = (t, sub = '') =>
-  `<header class="top"><div><h1>${esc(t)}</h1>${sub || picker()}</div><button class="round" data-a="tab" data-v="setup" aria-label="Settings">${icon('gear')}</button></header>`;
+  `<header class="top"><div><h1>${esc(t)}</h1>${sub ? `<p class="sub">${sub}</p>` : picker()}</div><button class="round" data-a="tab" data-v="setup" aria-label="Settings">${icon('gear')}</button></header>`;
 const FOOD = [
   ['kcal', 'Calories', ''],
   ['p', 'Protein', ' g'],
   ['c', 'Carbs', ' g'],
   ['f', 'Fat', ' g'],
 ];
-/* while `home` is running, its numbers stand in for the plan's */
-const mac = () => {
+/* while `home` is running, its numbers stand in for the plan's, and carbs make up whatever calories are left */
+const athome = d => cfg().home && d <= cfg().home.until;
+const target = (t, d) => {
   const c = cfg(),
-    t = wk(keyFor(date)) ? 'train' : 'rest',
-    m = c.macros?.[t];
-  return m && c.home && date <= c.home.until ? { ...m, ...c.home[t] } : m;
+    m = c.macros?.[t],
+    h = athome(d) && c.home[t];
+  if (!m || !h) return m;
+  const r = { ...m, ...h };
+  if (has(h.kcal) && !has(h.c)) r.c = Math.max(0, Math.round((r.kcal - r.p * 4 - r.f * 9) / 20) * 5);
+  return r;
 };
+const kind = d => (wk(keyFor(d)) ? 'train' : 'rest');
+const mac = () => target(kind(date), date);
 const foodState = (v, g, u) => N(Math.abs(Math.round(g - v))) + u + (v > g ? ' over' : ' left');
 const mealsOn = (d, t) => {
   const m = doc('plan', 'meals'),
@@ -259,7 +268,6 @@ const mealsOn = (d, t) => {
       .pop();
   return [...(k ? [{ name: 'Breakfast', ...b[k] }] : []), ...(m[t] || [])];
 };
-const dayName = d => (gap(today(), d) === 1 ? 'Tomorrow' : fmt(d, { weekday: 'short' }) + ' ' + D(d).getDate());
 const ahead = (n = 3) => {
   const a = [];
   for (let i = 1; i < 8 && a.length < n; i++) {
@@ -300,7 +308,15 @@ const cta = () => {
               : '',
             'Train',
           ];
-  return `<button class="cta ${cls}" data-a="tab" data-v="workout"><span><b>${esc(t)}</b><small>${esc(s)}</small></span><span>${l.done ? tick : ''}${go}</span></button>`;
+  return `<button class="cta ${cls}" data-a="${cls === 'go' ? 'begin' : 'tab'}" data-v="workout"><span><b>${esc(t)}</b><small>${esc(s)}</small></span><span>${l.done ? tick : ''}${go}</span></button>`;
+};
+/* under the workout's overview: the way in */
+const startBar = () => {
+  const l = log(date),
+    xs = over && !(l.done && !reopen[date]) && (wk(keyFor(date)) || l.ex) ? list() : [];
+  if (!xs.length) return '';
+  const e = xs.find(e => doneN(e) < e.n);
+  return `<button class="go cta" data-a="begin"><span><b>${logged(l) ? (e ? 'Keep going' : 'Finish up') : 'Start workout'}</b><small>${esc(e ? e.name : 'Every set is logged')}</small></span><span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span></button>`;
 };
 const plus = (v, label) =>
   `<button class="plus" data-a="sheet" data-v="${v}" aria-label="${label}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
@@ -470,7 +486,7 @@ const SHEETS = {
   food() {
     const v = day(date),
       m = mac() || {},
-      t = wk(keyFor(date)) ? 'train' : 'rest',
+      t = kind(date),
       c = cfg(),
       tip = c.foodNote && date <= c.foodNote.until ? c.foodNote[t] : '',
       ms = mealsOn(date, t);
@@ -509,11 +525,46 @@ SHEETS.why = () => [
     )
     .join('') + '<button class="go big" style="margin-top:14px" data-a="close">Save</button>',
 ];
+/* a workout laid out: the muscles it hits, then every exercise with its sets */
+SHEETS.workout = () => {
+  const x = wk(arg);
+  return [
+    esc(x.title),
+    `${body(lit(x.ex || []), 'both', `Trains ${muscles(x.ex)}`, 'lay')}<p class="big-say ctr">${muscles(x.ex)}</p>${x.note ? `<p class="mute ctr" style="margin-top:6px">${esc(x.note)}</p>` : ''}<div class="moves">${planned(
+      x,
+    )
+      .map(e => move(e))
+      .join('')}</div>`,
+  ];
+};
+SHEETS.day = () => {
+  const on = plan().week[arg] || '';
+  return [
+    NAME[arg],
+    `<div class="swap">${split()
+      .map(([k, x]) => [k, x.title, muscles(x.ex), body(lit(x.ex || []), facing(x.ex || []), '', 'mini')])
+      .concat([['', 'Rest', 'Eat, sleep, grow', body({}, 'front', '', 'mini')]])
+      .map(
+        ([k, t, m, f]) =>
+          `<button class="bare" data-a="move" data-v="${esc(k)}" aria-pressed="${k === on}">${f}<span><b>${esc(t)}</b><small>${m}</small></span>${k === on ? tick : ''}</button>`,
+      )
+      .join('')}</div>`,
+  ];
+};
+SHEETS.meals = () => {
+  const ms = mealsOn(athome(today()) ? add(cfg().home.until, 1) : today(), food),
+    sum = f => ms.reduce((t, x) => t + (+x[f] || 0), 0);
+  return [
+    food === 'train' ? 'A training day' : 'A rest day',
+    `<p class="mute">${athome(today()) ? 'For when you’re back to cooking for yourself. ' : ''}Adds up to about ${N(Math.round((sum('p') * 4 + sum('c') * 4 + sum('f') * 9) / 50) * 50)} calories and ${N(sum('p'))} g protein.</p><div class="eat">${ms.map(x => `<div><b>${esc(x.name)}</b><p>${esc(x.what)}</p><small>${esc(x.p)} g protein, ${esc(x.c)} g carbs, ${esc(x.f)} g fat</small></div>`).join('')}</div>`,
+  ];
+};
 const drawSheet = focus => {
   const [t, h] = SHEETS[sheet]();
   $('#sheet').innerHTML =
-    `<div class="sh ${sheet === 'add' ? 'low' : ''}" role="dialog" aria-modal="true" aria-label="${t}"><div class="row"><h2>${t}${date === today() ? '' : ', ' + fmt(date)}</h2><button class="plain" data-a="close">Close</button></div>${h}</div>`;
+    `<div class="sh ${sheet === 'add' || sheet === 'day' ? 'low' : ''}" role="dialog" aria-modal="true" aria-label="${t}"><div class="row"><h2>${t}${date === today() || ['workout', 'day', 'meals', 'why'].includes(sheet) ? '' : ', ' + fmt(date)}</h2><button class="plain" data-a="close">Close</button></div>${h}</div>`;
   $('#sheet').hidden = false;
+  drawFigures($('#sheet'));
   for (const e of [app, $('#dock')]) e.inert = true;
   if (focus) {
     const i = $('#sheet input,#sheet textarea') || $('#sheet button');
@@ -530,7 +581,9 @@ const closeSheet = () => {
   $('#sheet').innerHTML = '';
   for (const e of [app, $('#dock')]) e.inert = false;
   render(true);
-  app.querySelector(`[data-a=sheet][data-v=${s}]`)?.focus({ preventScroll: true });
+  app
+    .querySelector(`[data-a=sheet][data-v=${s}]${arg ? `[data-k="${CSS.escape(arg)}"]` : ''}`)
+    ?.focus({ preventScroll: true });
 };
 const list = () => {
   const l = log(date),
@@ -581,61 +634,93 @@ const seed = (e, i) => {
     r: has(s.r) ? s.r : (p.r ?? ''),
   });
 };
-const wtop = (l, xs, i) =>
-  `<div style="padding:14px 4px 0"><div class="row"><button class="plain" data-a="over">${over ? 'Back to sets' : 'All exercises'}</button><button class="plain" style="color:var(--ink)" data-a="tab" data-v="today">Close</button></div><div class="seg" style="margin-top:8px">${xs.map((e, n) => `<i class="${n === i ? 'c' : doneN(e) >= e.n ? 'd' : ''}"></i>`).join('')}</div>`;
-const arrow = '<svg class="i go-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+const wtop = (xs, i) =>
+  `<header class="wtop"><div class="row"><button class="plain" data-a="over">All exercises</button><button class="plain" data-a="tab" data-v="today">Close</button></div><div class="seg">${xs.map((e, n) => `<i class="${n === i ? 'c' : doneN(e) >= e.n ? 'd' : ''}"></i>`).join('')}</div></header>`;
+/* a lit body. The figure is drawn after the screen is */
+const body = (m, view, label, cls = '') =>
+  `<canvas class="fig ${cls}" data-m="${esc(JSON.stringify(m))}" data-v="${view}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}></canvas>`;
+const split = () => Object.entries(plan().workouts).sort((a, b) => (a[1].order || 0) - (b[1].order || 0));
+const planned = w =>
+  (w?.ex || []).map(e => ({ ...e, n: (e.sets || []).length || 1, x: {}, last: lastOf(e.name, date) }));
+/* "Chest, triceps, shoulders", the most sets first */
+const muscles = (ex, most = 4) => {
+  const v = volume(ex || [], e => (e.sets || []).length || 1),
+    a = Object.keys(v)
+      .sort((a, b) => v[b] - v[a])
+      .slice(0, most)
+      .join(', ');
+  return a ? a[0].toUpperCase() + a.slice(1) : 'Your own mix';
+};
+const tally = xs => {
+  const n = xs.reduce((t, e) => t + e.n, 0);
+  return `${xs.length} exercises, ${n} sets`;
+};
+/* one exercise: its name, and a weight plate for every set, blank until it is logged */
+const aim = t => (!t ? '' : /fail/i.test(t) ? 'max' : t);
+const move = (e, go = '') => {
+  const s = setsOf(e.x),
+    p = e.last && setsOf(e.last.e),
+    sub = s.length
+      ? s.map(show).join(', ')
+      : p
+        ? 'Last ' + p.map(show).join(', ')
+        : e.warm
+          ? `${e.warm} warm-up ${e.warm === '1' ? 'set' : 'sets'}`
+          : '';
+  return `<${go ? 'button' : 'div'} class="move" ${go}><span><b>${esc(e.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="discs">${Array.from(
+    { length: e.n },
+    (_, i) => {
+      const r = e.x.sets?.[i]?.r;
+      return has(r) ? `<i class="y">${r}</i>` : `<i>${esc(aim(e.sets?.[i]))}</i>`;
+    },
+  ).join('')}</span></${go ? 'button' : 'div'}>`;
+};
+const rail = (t, a, skip) =>
+  `<section><h2>${t}</h2><div class="rail">${split()
+    .filter(([k]) => k !== skip)
+    .map(
+      ([k, x]) =>
+        `<button class="bare" ${a(esc(k))}>${body(lit(x.ex || []), facing(x.ex || []), '', 'bust')}<b>${esc(x.title)}</b><small>${tally(planned(x))}</small></button>`,
+    )
+    .join('')}</div></section>`;
+const stage = ex =>
+  `<div class="stage"><div class="peaks"></div>${body(lit(ex), 'both', `Front and back of the body. This trains ${muscles(ex).toLowerCase()}`)}</div>`;
+const swap = k => `data-a="pick" data-v="${k}"`;
 function vWorkout() {
-  const p = plan(),
-    k = keyFor(date),
+  const k = keyFor(date),
     w = wk(k),
     l = log(date),
     u = cfg().unit,
     xs = w || l.ex ? list() : [],
     i = at(xs),
-    e = xs[i];
-  const others = Object.entries(p.workouts)
-      .filter(([n]) => n !== k)
-      .sort((a, b) => (a[1].order || 0) - (b[1].order || 0)),
-    nk = ahead(1)[0];
-  const chooser = t =>
-    `<h2 style="margin:26px 0 0">${t}</h2><div class="card list">${others.map(([n, x]) => `<button class="all" data-a="pick" data-v="${esc(n)}"><b>${esc(x.title)} <span class="mute" style="display:block">${(x.ex || []).length} exercises</span></b>${arrow}</button>`).join('') || '<p class="mute">No split loaded. Ask Claude to add it.</p>'}</div>`;
-  const rows = xs
-    .map(
-      (e, n) =>
-        `<button class="all" data-a="ex" data-v="${n}"><b>${esc(e.name)} <span class="mute" style="display:block">${setsOf(e.x).map(show).map(esc).join(', ') || (e.sets || []).map(esc).join(', ')}</span></b>${doneN(e) >= e.n ? tick : `<span class="mute">${doneN(e)}/${e.n}</span>`}</button>`,
-    )
-    .join('');
+    e = xs[i],
+    nk = ahead(1)[0],
+    sub = fmt(date, { weekday: 'long', month: 'short', day: 'numeric' });
+  if (!split().length && !xs.length)
+    return top_('Workout', sub) + '<p style="padding:18px 4px">No split loaded. Ask Claude to add it.</p>';
   if (l.done && !reopen[date])
-    return (
-      top_(
-        l.title || w?.title,
-        '<p class="mute" style="margin-top:4px">' +
-          fmt(date, { weekday: 'long', month: 'short', day: 'numeric' }) +
-          '</p>',
-      ) +
-      backTo() +
-      `<p style="margin:14px 4px 0">Done${l.rating ? `, rated ${l.rating} of 10` : ''}${l.note ? `. ${esc(l.note)}` : ''}</p><div class="card list">${rows.replace(/data-a="ex"/g, 'data-a="none"')}</div><button class="big" style="margin-top:14px" data-a="reopen">Edit workout</button>`
-    );
-  if (!xs.length)
-    return (
-      top_(
-        w ? w.title : 'Rest day',
-        '<p class="mute" style="margin-top:4px">' +
-          fmt(date, { weekday: 'long', month: 'short', day: 'numeric' }) +
-          '</p>',
-      ) +
-      backTo() +
-      `<div style="padding-inline:4px"><p style="margin-top:14px">${nk ? `${esc(nk[1].title)} is next, ${gap(today(), nk[0]) === 1 ? 'tomorrow' : 'on ' + fmt(nk[0], { weekday: 'long' })}.` : ''}</p>${chooser('Train anyway')}</div>`
-    );
+    return `${top_(l.title || w?.title || 'Workout', sub)}${backTo()}${stage(xs)}<div class="ground"><section><p class="big-say">Done${l.rating ? `, rated ${l.rating} of 10` : ''}</p><p class="mute">${esc(l.note) || muscles(xs)}</p></section><div class="moves">${xs.map(e => move(e)).join('')}</div><button class="big" style="margin-top:26px" data-a="reopen">Edit workout</button></div>`;
+  if (!xs.length) {
+    const n = nk?.[1],
+      when = nk && (gap(today(), nk[0]) === 1 ? 'tomorrow' : fmt(nk[0], { weekday: 'long' }));
+    return `${top_('Rest day', sub)}${backTo()}${n ? stage(n.ex || []) : ''}<div class="ground">${
+      n
+        ? `<section><p class="big-say">${esc(n.title)} ${when}</p><p class="mute">${muscles(n.ex)}</p></section><div class="moves">${planned(
+            n,
+          )
+            .map(e => move(e))
+            .join('')}</div>`
+        : ''
+    }${rail('Train today instead', swap)}</div>`;
+  }
+  /* opens on the overview, or straight on the next set once you have started */
+  over ??= !logged(l) || l.done;
   if (over)
-    return (
-      wtop(l, xs, i) +
-      `<h1 style="margin:18px 0 0">${w ? esc(w.title) : 'Workout'}</h1>${w?.note ? `<p class="mute" style="margin-top:8px">${esc(w.note)}</p>` : ''}<div class="card list" style="margin-top:14px">${rows}</div><button class="big" style="margin-top:14px" data-a="addex">Add an exercise</button><button class="go big" style="margin-top:10px" data-a="ex" data-v="${xs.length}">Finish workout</button>${w ? `<button class="plain" style="width:100%;margin-top:6px" data-a="skip">${l.skipped ? 'Undo skip' : 'Skip today’s workout'}</button>` : ''}${chooser('Swap today’s workout')}</div>`
-    );
+    return `${top_(w?.title || l.title || 'Workout', sub)}${backTo()}${stage(xs)}<div class="ground"><section><p class="big-say">${muscles(xs)}</p><p class="mute">${tally(xs)}${w?.note ? `<br>${esc(w.note)}` : ''}</p></section><div class="moves">${xs.map((e, n) => move(e, `data-a="ex" data-v="${n}"`)).join('')}</div><div class="duo" style="margin-top:26px"><button data-a="addex">Add exercise</button><button data-a="ex" data-v="${xs.length}">Finish</button></div>${w ? `<button class="plain" style="width:100%;margin-top:10px" data-a="skip">${l.skipped ? 'Undo skip' : 'Skip today’s workout'}</button>` : ''}${rail('Swap today’s workout', swap, k)}</div>`;
   if (!e)
     return (
-      wtop(l, xs, i) +
-      `<h1 style="margin-top:18px">How was it?</h1><p class="mute" style="margin-top:8px">${xs.reduce((t, e) => t + doneN(e), 0)} of ${xs.reduce((t, e) => t + e.n, 0)} sets logged</p><div class="card lift"><h2>Rate the session, 1 to 10</h2><div class="rate" style="margin:0">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button class="${l.rating === n ? 'on' : ''}" aria-pressed="${l.rating === n}" data-a="rate" data-v="${n}">${n}</button>`).join('')}</div><textarea id="wnote" rows="2" data-f="wnote" aria-label="Workout note" placeholder="Workout note">${esc(l.note)}</textarea><button class="go big" data-a="finish">Finish workout</button></div><button class="plain" style="margin-top:8px" data-a="ex" data-v="${xs.length - 1}">Back to exercises</button></div>`
+      wtop(xs, i) +
+      `<div style="padding-inline:4px"><h1 style="margin-top:22px">How was it?</h1><p class="sub">${xs.reduce((t, e) => t + doneN(e), 0)} of ${xs.reduce((t, e) => t + e.n, 0)} sets logged</p></div><div class="card lift"><h2>Rate the session, 1 to 10</h2><div class="rate" style="margin:0">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button class="${l.rating === n ? 'on' : ''}" aria-pressed="${l.rating === n}" data-a="rate" data-v="${n}">${n}</button>`).join('')}</div><textarea id="wnote" rows="2" data-f="wnote" aria-label="Workout note" placeholder="Workout note">${esc(l.note)}</textarea><button class="go big" data-a="finish">Finish workout</button></div><button class="plain" style="margin-top:8px;width:100%" data-a="ex" data-v="${xs.length - 1}">Back to exercises</button>`
     );
   const q = date + e.id,
     si = Math.min(pos[q] ?? openSet(e), e.n),
@@ -643,14 +728,19 @@ function vWorkout() {
     t = e.sets?.[si],
     d = full ? null : seed(e, si),
     was = has(e.x.sets?.[si]?.r),
-    un = e.x.unit || u;
-  return (
-    wtop(l, xs, i) +
-    `<div data-ex="${esc(e.id)}" ><p class="mute" style="margin-top:16px">Exercise ${i + 1} of ${xs.length}</p><h1 style="margin-top:6px">${esc(e.name)}</h1><p class="mute" style="margin-top:10px">${e.last ? `Last time: ${setsOf(e.last.e).map(show).map(esc).join(', ')}` : 'First time logging this'}${e.warm ? `<br>Warm-up sets: ${esc(e.warm)}` : ''}</p>
+    un = e.x.unit || u,
+    prev = e.last && setsOf(e.last.e),
+    beat = prev && (prev[si] || prev[prev.length - 1]);
+  return `${wtop(xs, i)}<div data-ex="${esc(e.id)}"><div class="now-ex"><div><p class="sub">Exercise ${i + 1} of ${xs.length}</p><h1>${esc(e.name)}</h1>${e.warm ? `<p class="sub">${esc(e.warm)} warm-up ${e.warm === '1' ? 'set' : 'sets'} first</p>` : ''}</div>${body(lit([e]), facing([e]), `Trains ${muscles([e]).toLowerCase()}`, 'close')}</div>
+<div class="discs large" role="group" aria-label="Sets">${Array.from({ length: e.n }, (_, n) => {
+    const s = e.x.sets?.[n],
+      d = has(s?.r);
+    return `<button class="bare" data-a="set" data-v="${n}" ${n === si ? 'aria-current="step"' : ''} aria-label="Set ${n + 1}${d ? ', ' + esc(show(s)) : ''}"><i class="${d ? 'y' : ''}">${d ? s.r : esc(aim(e.sets?.[n])) || n + 1}</i><small>${d ? (has(s.w) ? esc(s.w) + ' ' + esc(un) : 'BW') : 'Set ' + (n + 1)}</small></button>`;
+  }).join('')}</div>
 ${
   full
-    ? `<div class="card lift"><h2 style="font-size:20px">All ${e.n} sets logged</h2><button class="go big" data-a="ex" data-v="${i + 1}">${i + 1 < xs.length ? 'Next exercise' : 'Finish up'}</button></div>`
-    : `<div class="card lift"><div class="row"><h2>Set ${si + 1} of ${e.n}</h2><h2 class="hot">${t ? (/\d$/.test(t) ? 'Aim for ' + esc(t.replace('-', ' to ')) : esc(t)) : 'Extra set'}</h2></div>
+    ? `<div class="card lift"><h2 class="ctr" style="font-size:22px">All ${e.n} sets logged</h2><button class="go big" data-a="ex" data-v="${i + 1}">${i + 1 < xs.length ? 'Next exercise' : 'Finish up'}</button></div>`
+    : `<div class="card lift"><div class="row"><h2>Set ${si + 1}${t ? `: ${/\d$/.test(t) ? esc(t.replace('-', ' to ')) + ' reps' : esc(t).toLowerCase()}` : ''}</h2>${beat ? `<p class="beat">Beat ${esc(show(beat).replace('×', ' × '))}</p>` : ''}</div>
 ${[
   ['w', 'load', un],
   ['r', 'reps', 'reps'],
@@ -662,10 +752,8 @@ ${[
   .join('')}
 <button class="go big" data-a="logset">${was ? 'Save set' : 'Log set'}</button>${was ? '<button class="plain" data-a="clearset">Clear this set</button>' : ''}</div>`
 }
-<div style="margin-top:12px">${Array.from({ length: e.n }, (_, n) => (has(e.x.sets?.[n]?.r) && n !== si ? `<button class="dn" data-a="set" data-v="${n}" aria-label="Edit set ${n + 1}">${tick}<span>Set ${n + 1}</span><span>${esc(show(e.x.sets[n]).replace('×', ' × '))}</span></button>` : '')).join('')}</div>
-<div class="row" style="margin-top:12px"><button data-a="ex" data-v="${i - 1}" ${i ? '' : 'disabled'}>Previous</button><button data-a="ex" data-v="${i + 1}">${full ? 'Next' : 'Skip'}</button></div>
-<details id="d-${esc(e.id)}" style="margin-top:10px"><summary>${e.note ? 'Form cues and options' : 'Options'}</summary>${e.note ? `<p style="margin-bottom:14px">${esc(e.note)}</p>` : ''}<label for="n-${esc(e.id)}" class="mute sm">Machine taken? Rename for today</label><input class="txt" id="n-${esc(e.id)}" style="background:var(--card);margin-top:6px" data-s="name" autocomplete="off" value="${esc(e.name)}"><button style="margin-top:10px" data-a="addset">Add a set</button></details></div></div>`
-  );
+<div class="row" style="margin-top:16px"><button data-a="ex" data-v="${i - 1}" ${i ? '' : 'disabled'}>Previous</button><button data-a="ex" data-v="${i + 1}">${full ? 'Next' : 'Skip'}</button></div>
+<details id="d-${esc(e.id)}" style="margin-top:10px"><summary>${e.note ? 'Form cues and options' : 'Options'}</summary>${e.note ? `<p style="margin-bottom:14px">${esc(e.note)}</p>` : ''}<label for="n-${esc(e.id)}" class="mute sm">Machine taken? Rename for today</label><input class="txt" id="n-${esc(e.id)}" style="background:var(--card);margin-top:6px" data-s="name" autocomplete="off" value="${esc(e.name)}"><button style="margin-top:10px" data-a="addset">Add a set</button></details></div>`;
 }
 function vProgress() {
   const c = cfg(),
@@ -678,7 +766,7 @@ function vProgress() {
     g = goalW();
   const seven = Array.from({ length: 7 }, (_, i) => add(mon, i));
   const cell = (ok, na, lab) =>
-    `<td>${na ? '<span class="mute" aria-label="Not planned">–</span>' : `<span class="dot ${ok ? 'y' : ''}" role="img" aria-label="${lab}: ${ok ? 'done' : 'not done'}"></span>`}</td>`;
+    `<td>${na ? '<span class="mute" aria-label="Not planned">–</span>' : `<i class="dot ${ok ? 'y' : ''}" role="img" aria-label="${lab}: ${ok ? 'done' : 'not done'}"></i>`}</td>`;
   const rows = [
     ['Weight', d => [has(day(d).weight)]],
     ['Food', d => [has(day(d).food?.kcal)]],
@@ -696,7 +784,14 @@ function vProgress() {
       ),
     ),
   ].sort();
-  if (!names.includes(exName)) exName = names[0] || '';
+  /* opens on the heaviest lift */
+  if (!names.includes(exName)) {
+    const most = {};
+    for (const d of ids('logs'))
+      for (const e of Object.values(log(d).ex || {}))
+        for (const x of setsOf(e)) most[e.name] = Math.max(most[e.name] || 0, +x.w || 0);
+    exName = Object.keys(most).sort((a, b) => most[b] - most[a])[0] || '';
+  }
   const hist = ids('logs')
     .reverse()
     .flatMap(d =>
@@ -704,21 +799,39 @@ function vProgress() {
         .filter(e => e.name === exName && setsOf(e).length)
         .map(e => [d, e]),
     );
-  return (
-    top_('Progress', '<p class="mute" style="margin-top:4px">' + out() + '</p>') +
-    `<div class="figs"><div class="card"><b>${last ? one(last.w) : '–'}</b><p>${last ? (last.d === t ? 'today' : fmt(last.d)) + ', lb' : 'weight'}</p></div><div class="card"><b>${now ? now.toFixed(1) : '–'}</b><p>7-day average</p></div><div class="card">${diff === null ? `<b>${now && g ? one(Math.max(0, now - g)) : '–'}</b><p>lb to go</p>` : `<b>${(diff > 0.05 ? '+' : diff < -0.05 ? '−' : '') + one(Math.abs(diff))}</b><p>vs last week</p>`}</div></div>
-<div class="card hero"><div class="row" style="padding-inline:18px"><h2>Weight</h2><div class="sw">${[
-      [28, '4 weeks'],
-      [0, 'Full prep'],
-    ]
-      .map(
-        ([n, s]) =>
-          `<button style="padding-inline:14px" aria-pressed="${range === n}" data-a="range" data-v="${n}">${s}</button>`,
-      )
-      .join('')}</div></div><svg id="chart" role="img" aria-label="Weight over time, listed below"></svg></div>
+  /* sets done against sets planned, per muscle, for the week on show */
+  const goal = volume(
+      Object.values(plan().week).flatMap(k => wk(k)?.ex || []),
+      e => (e.sets || []).length,
+    ),
+    done = volume(
+      seven.flatMap(d => Object.values(log(d).ex || {})),
+      e => setsOf(e).length,
+    ),
+    groups = [...new Set([...Object.keys(goal), ...Object.keys(done)])]
+      .filter(g => goal[g] || done[g])
+      .sort((a, b) => (goal[b] || 0) - (goal[a] || 0));
+  const share = g => Math.min(1, (done[g] || 0) / (goal[g] || done[g] || 1));
+  /* the best set of each of the last sessions, as steps up the hill */
+  const best = hist
+      .slice(0, 7)
+      .reverse()
+      .map(([d, e]) => [d, setsOf(e).reduce((a, s) => (((s.w || 0) - (a.w || 0) || s.r - a.r) > 0 ? s : a))]),
+    val = s => (has(s.w) ? +s.w : +s.r),
+    top = Math.max(...best.map(b => val(b[1]))),
+    low = Math.min(...best.map(b => val(b[1])));
+  return `${top_('Progress', out())}
+<div class="figs"><div><b>${last ? one(last.w) : '–'}<span>lb</span></b><p>${last ? (last.d === t ? 'Today' : fmt(last.d)) : 'No weigh-in yet'}</p></div><div><b>${now ? now.toFixed(1) : '–'}</b><p>7-day average</p></div><div>${diff === null ? `<b>${now && g ? one(Math.max(0, now - g)) : '–'}</b><p>lb to go</p>` : `<b>${(diff > 0.05 ? '+' : diff < -0.05 ? '−' : '') + one(Math.abs(diff))}</b><p>vs last week</p>`}</div></div>
+<svg id="chart" role="img" aria-label="Weight over time, listed below"></svg>
+<div class="ground"><div class="sw">${[
+    [28, '4 weeks'],
+    [0, 'Full prep'],
+  ]
+    .map(([n, s]) => `<button aria-pressed="${range === n}" data-a="range" data-v="${n}">${s}</button>`)
+    .join('')}</div>
 ${
   ws.length
-    ? `<p id="tip" class="mute sm" style="min-height:38px;margin:10px 4px 0">${tipText}</p><details id="allw" style="padding-inline:4px"><summary>All weigh-ins</summary><table>${[
+    ? `<p id="tip" class="mute sm ctr" style="min-height:38px;margin-top:16px">${tipText}</p><details id="allw"><summary>All weigh-ins</summary><table>${[
         ...ws,
       ]
         .reverse()
@@ -728,54 +841,119 @@ ${
         .join('')}</table></details>`
     : ''
 }
-<div class="card"><div class="row"><h2>Week of ${fmt(mon)}</h2><div><button class="plain" style="padding-inline:12px" data-a="day" data-v="-7" aria-label="Previous week">${chev(0)}</button><button class="plain" style="padding-inline:12px" data-a="day" data-v="7" aria-label="Next week" ${add(mon, 7) > t ? 'disabled' : ''}>${chev(1)}</button></div></div><table class="grid"><tr><th></th>${seven.map(d => `<th class="${d === t ? '' : 'mute'}">${fmt(d, { weekday: 'narrow' })}</th>`).join('')}</tr>${rows
-      .map(
-        ([n, f]) =>
-          `<tr><th>${n}</th>${seven
-            .map(d => {
-              const [r, na] = f(d);
-              return cell(r, na, n + ' ' + fmt(d));
-            })
-            .join('')}</tr>`,
-      )
-      .join('')}</table></div>
-<div class="card">${names.length ? `<div class="set"><label for="exsel"><b>Lifts</b></label><select id="exsel" data-f="exsel">${names.map(n => `<option ${n === exName ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div><table>${hist.map(([d, e]) => `<tr><td class="mute">${fmt(d)}</td><td>${setsOf(e).map(show).map(esc).join(', ')} ${setsOf(e).some(x => has(x.w)) ? esc(e.unit || '') : ''}</td></tr>`).join('')}</table>` : '<h2>Lifts</h2><p class="mute sm">Your logged lifts show up here, by exercise.</p>'}</div>`
-  );
+<section><div class="line"><h2>Week of ${fmt(mon)}</h2><div class="turn"><button data-a="day" data-v="-7" aria-label="Previous week">${chev(0)}</button><button data-a="day" data-v="7" aria-label="Next week" ${add(mon, 7) > t ? 'disabled' : ''}>${chev(1)}</button></div></div><table class="grid"><tr><th></th>${seven.map(d => `<th class="${d === t ? '' : 'mute'}">${fmt(d, { weekday: 'narrow' })}</th>`).join('')}</tr>${rows
+    .map(
+      ([n, f]) =>
+        `<tr><th>${n}</th>${seven
+          .map(d => {
+            const [r, na] = f(d);
+            return cell(r, na, n + ' ' + fmt(d));
+          })
+          .join('')}</tr>`,
+    )
+    .join('')}</table></section>
+${
+  groups.length
+    ? `<section><h2>Muscles trained</h2><p class="mute">Each one fills in as you log its sets this week</p>${body(litGroups(Object.fromEntries(groups.map(g => [g, share(g) ? 0.25 + 0.75 * share(g) : 0]))), 'both', 'Body showing the muscles trained this week, listed below', 'heat')}<div class="vol">${groups.map(g => `<div><p><b>${g[0].toUpperCase() + g.slice(1)}</b><span>${done[g] || 0} of ${goal[g] || 0} sets</span></p><div class="tube">${done[g] ? `<i style="width:${Math.max(8, share(g) * 100)}%"></i>` : ''}</div></div>`).join('')}</div></section>`
+    : ''
+}
+<section><h2>Lifts</h2>${
+    names.length
+      ? `<div class="choose"><select id="exsel" aria-label="Exercise" data-f="exsel">${names.map(n => `<option ${n === exName ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div><div class="climb">${best.map(([d, s]) => `<div><b>${val(s)}</b><i style="height:${Math.round(34 + (top > low ? (val(s) - low) / (top - low) : 0.5) * 92)}px"></i><small>${fmt(d, { month: 'numeric', day: 'numeric' })}</small></div>`).join('')}</div><p class="mute sm ctr">Best set each session, ${has(best[best.length - 1][1].w) ? esc(hist[0][1].unit || cfg().unit) : 'reps'}</p><details id="alls" style="margin-top:8px"><summary>All sessions</summary><table>${hist.map(([d, e]) => `<tr><td class="mute">${fmt(d)}</td><td>${setsOf(e).map(show).map(esc).join(', ')} ${setsOf(e).some(x => has(x.w)) ? esc(e.unit || '') : ''}</td></tr>`).join('')}</table></details>`
+      : '<p class="mute">Log a workout and your best sets climb from here</p><div class="climb none">' +
+        [30, 44, 58, 74, 92, 112].map(h => `<div><i style="height:${h}px"></i></div>`).join('') +
+        '</div>'
+  }</section></div>`;
+}
+/* where the calories come from, as three arcs around the plate */
+const EAT = [
+  ['p', 'protein', 4, 'Chicken, turkey, Greek yogurt, whey'],
+  ['c', 'carbs', 4, 'Rice, oats, potatoes, fruit'],
+  ['f', 'fat', 9, 'Olive oil, nuts, egg yolks'],
+];
+const dinner = m => {
+  const r = 93,
+    c = 2 * Math.PI * r,
+    all = EAT.reduce((t, [k, , q]) => t + (m[k] || 0) * q, 0) || 1,
+    space = 24;
+  let from = space / 2;
+  return `<div class="plate" role="img" aria-label="${N(m.kcal)} calories: ${EAT.map(([k, n]) => `${N(m[k])} grams of ${n}`).join(', ')}"><svg viewBox="0 0 236 236" aria-hidden="true">${EAT.map(
+    ([k, , q], i) => {
+      const len = Math.max(1, (((m[k] || 0) * q) / all) * c - space),
+        a = `<g fill="none" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)} ${c.toFixed(1)}" transform="rotate(${((from / c) * 360).toFixed(1)} 118 118)"><circle cx="118" cy="118" r="${r}" stroke="var(--e${i + 1})" stroke-width="16"/><circle cx="118" cy="118" r="${r + 3.5}" stroke="#fff" stroke-opacity=".45" stroke-width="2.5"/></g>`;
+      from += len + space;
+      return a;
+    },
+  ).join('')}</svg><span><b>${N(m.kcal)}</b>calories</span></div>`;
+};
+/* the week as a track down the hill, one ball a day. The rows' heights are fixed so the track can be drawn from them */
+const ROW = [106, 68];
+function track(days) {
+  const t = today();
+  let y = 6;
+  const P = days.map(({ x }, i) => {
+      const h = ROW[x ? 0 : 1],
+        p = [38 + (i % 2 ? 13 : -13), y + h / 2];
+      y += h;
+      return p;
+    }),
+    end = y + 30,
+    path = [[P[0][0] + 20, -20], ...P, [P[6][0] + 14, end]]
+      .map((p, i, a) => {
+        if (!i) return `M${p}`;
+        const q = a[i - 1],
+          m = (q[1] + p[1]) / 2;
+        return `C${q[0]} ${m} ${p[0]} ${m} ${p}`;
+      })
+      .join('');
+  const ball = (x, y, r, g) =>
+    `<ellipse cx="${x + r * 0.35}" cy="${y + r * 0.75}" rx="${r}" ry="${r * 0.55}" fill="oklch(var(--l) / calc(.3 * var(--la)))" filter="url(#soft)"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#${g})"/><ellipse cx="${x - r * 0.32}" cy="${y - r * 0.42}" rx="${r * 0.32}" ry="${r * 0.2}" fill="#fff" opacity=".8" transform="rotate(-32 ${x - r * 0.32} ${y - r * 0.42})"/>`;
+  const dye = (id, a, b, c) =>
+    `<radialGradient id="${id}" cx=".36" cy=".28" r=".8"><stop stop-color="var(${a})"/><stop offset=".5" stop-color="var(${b})"/><stop offset="1" stop-color="var(${c})"/></radialGradient>`;
+  return `<svg class="track" viewBox="0 0 90 ${y}" height="${y}" aria-hidden="true"><defs>${dye('now', '--mark1', '--mark', '--mark2')}${dye('hit', '--ok1', '--ok', '--ok2')}${dye('snow', '--f3', '--bead', '--f1')}<filter id="soft" x="-60%" y="-90%" width="220%" height="280%"><feGaussianBlur stdDeviation="3"/></filter><filter id="dug" filterUnits="userSpaceOnUse" x="-30" y="-60" width="160" height="${end + 90}"><feOffset in="SourceAlpha" dx="2.500" dy="3.500"/><feGaussianBlur stdDeviation="2.500" result="b"/><feFlood flood-color="var(--dug)"/><feComposite in2="SourceAlpha" operator="in"/><feComposite in2="b" operator="out" result="s"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="s"/></feMerge></filter></defs><path d="${path}" transform="translate(1.5 2)" fill="none" stroke="oklch(var(--w) / var(--wa))" stroke-width="27"/><path d="${path}" fill="none" stroke="var(--rut)" stroke-width="26" filter="url(#dug)"/>${days.map(({ d, x }, i) => ball(...P[i], d === t ? 16 : x ? 11 : 7, log(d).done ? 'hit' : d === t ? 'now' : 'snow')).join('')}</svg>`;
 }
 function vPlan() {
   const p = plan(),
     c = cfg(),
-    W = Object.entries(p.workouts).sort((a, b) => (a[1].order || 0) - (b[1].order || 0)),
-    td = dow(today()),
-    m = c.macros;
-  return (
-    top_('Your week', '<p class="mute" style="margin-top:4px">Tap a day to move a workout</p>') +
-    `<div class="card list">${WEEK.map(d => `<div class="set ${d === td ? 't' : ''}"><label for="wk-${d}">${NAME[d]}</label><select id="wk-${d}" data-week="${d}"><option value="">Rest</option>${W.map(([i, x]) => `<option value="${esc(i)}" ${p.week[d] === i ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select></div>`).join('')}</div>
-<div class="card list"><h2 style="padding-top:12px">Workouts</h2>${W.map(([i, x]) => `<details id="p-${esc(i)}" style="border-top:1px solid var(--line);margin-top:4px"><summary style="min-height:52px;color:var(--ink);font-weight:650;font-size:17px">${esc(x.title)}</summary><table style="margin-bottom:12px">${(x.ex || []).map(e => `<tr><td>${esc(e.name)}</td><td class="mute">${(e.sets || []).map(esc).join(', ')}</td></tr>`).join('')}</table></details>`).join('')}</div>
+    t = today(),
+    mon = add(t, -((D(t).getDay() + 6) % 7)),
+    days = WEEK.map((k, i) => ({ k, d: add(mon, i), x: wk(p.week[k]) })),
+    f = (food ||= kind(t)),
+    m = target(f, t);
+  return `${top_('Your week', 'Tap a day to move a workout')}
+<div class="week">${track(days)}${days
+    .map(
+      ({ k, d, x }) =>
+        `<button class="bare ${x ? '' : 'off'} ${d === t ? 't' : ''}" style="height:${ROW[x ? 0 : 1]}px" data-a="sheet" data-v="day" data-k="${k}"><span><small>${NAME[k]}${d === t ? ', today' : ''}</small><b>${esc(x?.title || 'Rest')}</b>${x ? `<em>${muscles(x.ex, 3)}</em>` : ''}</span>${x ? body(lit(x.ex || []), facing(x.ex || []), '', 'mini') : ''}</button>`,
+    )
+    .join('')}</div>
+<div class="ground">${rail('Look inside a workout', k => `data-a="sheet" data-v="workout" data-k="${k}"`)}
 ${
   m
-    ? `<div class="card"><h2>Daily food</h2>${[
-        ['train', 'Training days'],
-        ['rest', 'Rest days'],
+    ? `<section><h2>What to eat each day</h2><p class="mute">Hit the calories and the protein. ${c.macros.train && c.macros.rest ? 'Training days get more carbs.' : ''}</p>
+<div class="sw" style="margin-top:18px">${[
+        ['train', 'Training day'],
+        ['rest', 'Rest day'],
       ]
-        .filter(([k]) => m[k])
-        .map(
-          ([k, n]) =>
-            `<p class="mute sm" style="margin-top:12px">${n}</p><div class="four">${FOOD.map(([q, a, u]) => `<div><b>${N(m[k][q])}${u}</b><p>${a.toLowerCase()}</p></div>`).join('')}</div>`,
-        )
-        .join(
-          '',
-        )}${c.home && today() <= c.home.until ? `<p class="mute sm" style="margin-top:14px">At home until ${fmt(c.home.until)}: ${N(c.home.train.kcal)} on training days, ${N(c.home.rest.kcal)} on rest days, ${N(c.home.rest.p)} g protein.</p>` : ''}</div>`
+        .filter(([k]) => c.macros[k])
+        .map(([k, n]) => `<button aria-pressed="${f === k}" data-a="food" data-v="${k}">${n}</button>`)
+        .join('')}</div>
+<div class="table">${dinner(m)}</div>
+<div class="eat big3">${EAT.map(([k, n, , say], i) => `<div><i style="--e:var(--e${i + 1})"></i><p><b>${N(m[k])} g</b> ${n}</p><small>${say}</small></div>`).join('')}</div>
+${athome(t) ? `<p class="mute" style="margin-top:22px">These are your numbers while you’re home. After ${fmt(c.home.until)} it’s ${N(c.macros[f].kcal)} calories and ${N(c.macros[f].p)} g protein.</p>` : ''}
+${mealsOn(t, f).length ? '<button class="big" style="margin-top:24px;height:54px;font-size:17px" data-a="sheet" data-v="meals">See a full day of meals</button>' : ''}</section>`
     : ''
 }
-<p class="mute sm ctr" style="margin-top:14px">Ask Claude to change exercises or food targets.</p>`
-  );
+<p class="mute ctr" style="margin-top:44px">Ask Claude to change exercises or food targets.</p></div>`;
 }
 
 /* ---- weight graph: solid average up to the last weigh-in, dashed path from there to stage weight ---- */
 const tipText = 'Dots are weigh-ins, the line is your 7-day average, and the dashes are the path to stage weight.';
-const grad =
-  '<defs><linearGradient id="gl" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--mark)" stop-opacity=".34"/><stop offset="1" stop-color="var(--mark)" stop-opacity=".05"/></linearGradient></defs>';
+/* what the graphs are made of: a lit edge of snow, its face falling into the ground, a glossy ball, soft shadows */
+const snow = (T, H) =>
+  `<defs><linearGradient id="face" x1="0" x2="0" y1="0" y2="1" gradientUnits="userSpaceOnUse" gradientTransform="scale(1 ${H})"><stop offset="${(T / H).toFixed(2)}" stop-color="color-mix(in oklab,var(--shade) 40%,var(--bg))"/><stop offset=".97" stop-color="var(--bg)"/></linearGradient><linearGradient id="top" x1="0" x2="1"><stop stop-color="var(--ramp)"/><stop offset="1" stop-color="color-mix(in oklab,var(--ramp) 72%,var(--bg))"/></linearGradient><radialGradient id="ball" cx=".36" cy=".28" r=".8"><stop stop-color="var(--mark1)"/><stop offset=".5" stop-color="var(--mark)"/><stop offset="1" stop-color="var(--mark2)"/></radialGradient><filter id="b3" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="3.500"/></filter><filter id="b9" x="-10%" y="-20%" width="120%" height="160%"><feGaussianBlur stdDeviation="7"/></filter></defs>`;
+const marble = (x, y, r) =>
+  `<ellipse cx="${x + r * 0.6}" cy="${y + r}" rx="${r * 1.13}" ry="${r * 0.4}" fill="oklch(var(--l) / .38)" filter="url(#b3)"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#ball)"/><ellipse cx="${x - r / 3}" cy="${y - r * 0.47}" rx="${r / 3}" ry="${r * 0.21}" fill="#fff" opacity=".85" transform="rotate(-32 ${x - r / 3} ${y - r * 0.47})"/>`;
 /* Today's graph is a snowy ramp: the average so far, then the plan down to stage weight on show day */
 function scene(svg) {
   const W = svg.clientWidth,
@@ -819,12 +997,10 @@ function scene(svg) {
         .join(
           '',
         )}C${W - 30} ${(ey + 9 + o).toFixed(1)} ${W - 14} ${(ey + 11 + o + b).toFixed(1)} ${W + 20} ${(ey + 12 + o + b).toFixed(1)}`;
-  const ball = last
-    ? `<ellipse cx="${bx + 9}" cy="${by + 5}" rx="17" ry="6" fill="oklch(var(--l) / .38)" filter="url(#b3)"/><circle cx="${bx}" cy="${by - 10}" r="15" fill="url(#ball)"/><ellipse cx="${bx - 5}" cy="${by - 17}" rx="5" ry="3.200" fill="#fff" opacity=".85" transform="rotate(-32 ${bx - 5} ${by - 17})"/>`
-    : '';
+  const ball = last ? marble(bx, by - 10, 15) : '';
   const tx = (X, Y, t, k, s = 13, wt = 600, f = 'mute') =>
     `<text x="${X}" y="${Y}" text-anchor="${k}" font-size="${s}" font-weight="${wt}" fill="var(--${f})">${t}</text>`;
-  svg.innerHTML = `<defs><linearGradient id="face" x1="0" x2="0" y1="0" y2="1" gradientUnits="userSpaceOnUse" gradientTransform="scale(1 ${H})"><stop offset="${(T / H).toFixed(2)}" stop-color="color-mix(in oklab,var(--shade) 40%,var(--bg))"/><stop offset=".97" stop-color="var(--bg)"/></linearGradient><linearGradient id="top" x1="0" x2="1"><stop stop-color="var(--ramp)"/><stop offset="1" stop-color="color-mix(in oklab,var(--ramp) 72%,var(--bg))"/></linearGradient><radialGradient id="ball" cx=".36" cy=".28" r=".8"><stop stop-color="var(--mark1)"/><stop offset=".5" stop-color="var(--mark)"/><stop offset="1" stop-color="var(--mark2)"/></radialGradient><filter id="b3" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="3.500"/></filter><filter id="b9" x="-10%" y="-20%" width="120%" height="160%"><feGaussianBlur stdDeviation="7"/></filter></defs>
+  svg.innerHTML = `${snow(T, H)}
 <path d="${ed(-13, 0, 0)}V${H + 2}H-20Z" fill="url(#top)"/>
 <path d="${ed(15, 5, 3)}V${H + 2}H-20Z" fill="url(#face)"/>
 <path d="${ed(24, 5, 3)}" fill="none" stroke="oklch(var(--l) / calc(.1 * var(--la)))" stroke-width="16" filter="url(#b9)"/>
@@ -840,6 +1016,12 @@ ${
 ${aim ? `<path d="M${bx} ${by}L${ex} ${ey}" stroke="var(--mark)" stroke-opacity=".75" stroke-width="4" stroke-dasharray=".1 10" stroke-linecap="round"/><ellipse cx="${ex + 13}" cy="${ey + 3}" rx="16" ry="3.500" fill="oklch(var(--l) / .3)" filter="url(#b3)"/>${flag(ex, ey, 52)}` : ''}${ball}
 ${aim && g ? tx(W - 22, ey + 44, one(g) + ' lb', 'end', 16, 800, 'ink') + tx(W - 22, ey + 62, fmt(c.show), 'end') : ''}${last && bx < W - 150 ? tx(Math.max(bx, 24), by + 44, last.d === today() ? 'Today' : fmt(last.d), bx < 60 ? 'start' : 'middle') : ''}`;
 }
+/* the ground under a line of points */
+const hill = (P, H) => {
+  const d = o => `M${P.map(([x, y]) => `${x.toFixed(1)} ${(y + o).toFixed(1)}`).join('L')}`,
+    end = `V${H + 2}H${P[0][0]}Z`;
+  return `<path d="${d(-4)}${end}" fill="url(#top)"/><path d="${d(15)}${end}" fill="url(#face)"/><path d="${d(24)}" fill="none" stroke="oklch(var(--l) / calc(.1 * var(--la)))" stroke-width="16" filter="url(#b9)"/>`;
+};
 function draw() {
   if ($('#hero')) return scene($('#hero'));
   const svg = $('#chart');
@@ -851,12 +1033,18 @@ function draw() {
     all = weights().filter(x => x.d <= as),
     c = cfg(),
     g = c.goalWeight,
-    B = 30,
+    B = range ? 30 : 60,
     T = 26;
   if (!all.length) {
-    svg.innerHTML =
-      grad +
-      `<path d="M0 ${T + 10}L${W} ${H - B - 20}V${H}H0Z" fill="url(#gl)"/><path d="M0 ${T + 10}L${W} ${H - B - 20}" stroke="var(--mark)" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round" fill="none"/><text x="20" y="${H - 11}" font-size="13" fill="var(--mute)">Your first weigh-in starts the graph</text>`;
+    const a = T + 10,
+      b = H - B - 24;
+    svg.innerHTML = `${snow(a, H)}${hill(
+      [
+        [-4, a],
+        [W + 4, b],
+      ],
+      H,
+    )}<path d="M0 ${a}L${W} ${b}" stroke="var(--mark)" stroke-width="4" stroke-dasharray=".1 10" stroke-linecap="round" fill="none"/><text x="20" y="${H - 11}" font-size="14" font-weight="600" fill="var(--mute)">Your first weigh-in starts the graph</text>`;
     return;
   }
   const last = all[all.length - 1],
@@ -895,28 +1083,38 @@ function draw() {
     y1 = y(a1),
     xe = end && x(end),
     ye = end && y(path(end));
-  let s = grad;
-  s += `<path d="M0 ${P[0].split(' ')[1]}L${P.join('L')}${end ? `L${xe} ${ye}` : ''}V${H}H0Z" fill="url(#gl)"/>`;
-  const st = [0.5, 1, 2, 5, 10, 20].find(q => (hi - lo) / q <= 5) || 50;
-  for (let v = Math.ceil(lo / st) * st; v <= hi; v += st)
-    s += `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--ink)" opacity=".1"/>${full && Math.abs(v - g) < st / 2 ? '' : `<text x="${W - 20}" y="${y(v) - 5}" text-anchor="end" font-size="13" fill="var(--mute)">${+v.toFixed(1)}</text>`}`;
-  if (end)
-    s += `<path d="M${x1} ${y1}L${xe} ${ye}" stroke="var(--mark)" stroke-width="3" stroke-dasharray="1 9" stroke-linecap="round" fill="none"/>`;
-  if (P.length > 1)
-    s += `<path d="M${P.join('L')}" fill="none" stroke="var(--mark)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>`;
-  s += pts
-    .map(p => `<circle cx="${x(p.d)}" cy="${y(p.w)}" r="${pts.length > 45 ? 2 : 3}" fill="var(--ink)" opacity=".6"/>`)
+  const top = P.map(p => p.split(' ').map(Number)),
+    ridge = [[-4, top[0][1]], ...top, ...(end ? [[xe, ye]] : [])];
+  ridge.push([W + 4, ridge[ridge.length - 1][1] + (end && xe < W - 1 ? 7 : 0)]);
+  let s = snow(Math.min(...ridge.map(p => p[1])), H);
+  const st = [0.5, 1, 2, 5, 10, 20].find(q => (hi - lo) / q <= 5) || 50,
+    marks = [];
+  for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) if (!full || !end || y(v) < ye - 56) marks.push(v);
+  s += marks.map(v => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--sub)" opacity=".16"/>`).join('');
+  s += hill(ridge, H);
+  s += marks
+    .map(
+      v =>
+        `<text x="${W - 18}" y="${y(v) - 5}" text-anchor="end" font-size="13" font-weight="600" fill="var(--sub)">${+v.toFixed(1)}</text>`,
+    )
     .join('');
-  s += `<circle cx="${x1}" cy="${y1}" r="8" fill="var(--mark)" stroke="var(--card)" stroke-width="3"/>`;
+  if (end)
+    s += `<path d="M${x1} ${y1}L${xe} ${ye}" stroke="var(--mark)" stroke-opacity=".8" stroke-width="4" stroke-dasharray=".1 10" stroke-linecap="round" fill="none"/>`;
+  if (P.length > 1)
+    s += `<path d="M${P.join('L')}" fill="none" stroke="var(--mark)" stroke-width="4.500" stroke-linejoin="round" stroke-linecap="round"/>`;
+  s += pts
+    .map(p => `<circle cx="${x(p.d)}" cy="${y(p.w)}" r="${pts.length > 45 ? 2 : 3}" fill="var(--sub)" opacity=".7"/>`)
+    .join('');
   if (full && end)
-    s += `<circle cx="${xe}" cy="${ye}" r="7" fill="var(--card)" stroke="var(--ok)" stroke-width="3"/><text x="${xe - 14}" y="${ye + 15}" text-anchor="end" font-size="15" font-weight="700" fill="var(--ink)">${esc(one(g))} on show day</text>`;
+    s += `${flag(xe - 6, ye, 46)}<text x="${xe - 20}" y="${ye + 34}" text-anchor="end" font-size="15" font-weight="800" fill="var(--ink)">${esc(one(g))} lb on show day</text>`;
+  s += marble(x1, y1 - 9, 13);
   const lab = (X, t, k, f) =>
-      `<text x="${X}" y="${H - 11}" text-anchor="${k}" font-size="13" fill="var(--${f})">${t}</text>`,
+      `<text x="${X}" y="${H - 11}" text-anchor="${k}" font-size="14" font-weight="600" fill="var(--${f})">${t}</text>`,
     cx = Math.min(Math.max(x1, 40), W - 40),
     td = last.d === today() ? 'Today' : fmt(last.d);
   s += lab(cx, td, 'middle', 'ink');
-  if (cx > 120) s += lab(20, fmt(from), 'start', 'mute');
-  if (cx < W - 110) s += lab(W - 20, fmt(to), 'end', 'mute');
+  if (cx > 120) s += lab(20, fmt(from < all[0].d ? all[0].d : from), 'start', 'mute');
+  if (cx < W - 110) s += lab(W - 18, fmt(to), 'end', 'mute');
   s += `<line id="hair" y1="0" y2="${base}" stroke="var(--ink)" opacity=".5" visibility="hidden"/>`;
   svg.innerHTML = s;
   svg.onpointermove = svg.onpointerdown = e => {
@@ -965,32 +1163,39 @@ function render(force) {
   $('#pin').innerHTML =
     tab === 'today'
       ? cta()
-      : tab === 'why'
-        ? '<div class="duo"><button class="big" data-a="hit">Hit me again</button><button class="go big" data-a="tab" data-v="today">Back on plan</button></div>'
-        : '';
+      : tab === 'workout'
+        ? startBar()
+        : tab === 'why'
+          ? '<div class="duo"><button class="big" data-a="hit">Hit me again</button><button class="go big" data-a="tab" data-v="today">Back on plan</button></div>'
+          : '';
   $('#dock').classList.toggle('solo', tab === 'why');
-  shell.classList.toggle('flat', tab !== 'today' && tab !== 'why');
-  app.className = tab === 'today' || tab === 'why' ? 'p' : '';
+  shell.classList.toggle('flat', !app.querySelector('.scene,.stage,#chart'));
+  app.className = app.querySelector('.ground') ? 'p' : '';
   app.scrollTop = y;
   for (const t of TABS) {
     const b = $('#t-' + t);
     if (b) t === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   }
   draw();
+  drawFigures(app);
 }
 /* the mountains sink a little slower than the page, so they sit far away */
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 app.addEventListener(
   'scroll',
   () => {
-    const p = tab === 'today' && !calm.matches && app.scrollTop < 700 && $('.peaks');
+    const p = (tab === 'today' || tab === 'workout') && !calm.matches && app.scrollTop < 700 && $('.peaks');
     if (p) p.style.setProperty('--s', Math.max(0, app.scrollTop * 0.22).toFixed(1));
   },
   { passive: true },
 );
+let begun = false;
 const go = t => {
   tab = TABS.includes(t) ? t : 'today';
   if (tab === 'why') hit = Math.floor(Math.random() * 997);
+  over = begun ? false : null;
+  begun = false;
+  food = '';
   closeSheet();
   render(true);
   app.scrollTop = 0;
@@ -1077,10 +1282,7 @@ shell.addEventListener('change', ev => {
     render(true);
     return;
   }
-  if (t.dataset.week) {
-    save('plan/current', { week: { [t.dataset.week]: t.value } });
-    render(true);
-  } else if (t.dataset.f === 'exsel') {
+  if (t.dataset.f === 'exsel') {
     exName = t.value;
     render(true);
   } else if (c) {
@@ -1127,9 +1329,32 @@ document.addEventListener('click', ev => {
     else go(v);
     return;
   }
+  if (a === 'begin') {
+    over = false;
+    delete cur[date];
+    if (tab === 'workout') {
+      render(true);
+      app.scrollTop = 0;
+    } else {
+      begun = true;
+      location.hash = 'workout';
+    }
+    return;
+  }
+  if (a === 'move') {
+    if ((plan().week[arg] || '') !== v) save('plan/current', { week: { [arg]: v } });
+    closeSheet();
+    return;
+  }
+  if (a === 'food') {
+    food = v;
+    render(true);
+    return;
+  }
   if (a === 'sheet') {
     cdraft = null;
     sheet = v;
+    arg = b.dataset.k || '';
     drawSheet(true);
     return;
   }
@@ -1195,14 +1420,21 @@ document.addEventListener('click', ev => {
   else if (a === 'supp') save('days/' + date, { date, supps: { [v]: !day(date).supps?.[v] } });
   else if (a === 'skip') save(L, { ...base(), skipped: !log(date).skipped });
   else if (a === 'pick') {
-    over = false;
+    over = true;
     pick[date] = v;
     delete cur[date];
     if (Object.keys(log(date)).length) {
       save(L, { workout: v, title: wk(v).title });
     }
-  } else if (a === 'over') over = !over;
-  else if (a === 'ex') {
+    render(true);
+    app.scrollTop = 0;
+    return;
+  } else if (a === 'over') {
+    over = true;
+    render(true);
+    app.scrollTop = 0;
+    return;
+  } else if (a === 'ex') {
     cur[date] = Math.max(0, +v);
     over = false;
     render(true);

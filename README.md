@@ -9,10 +9,11 @@ database, which only answers the signed-in owner.
 | Path | What it is |
 | --- | --- |
 | `js/app.js` | The screens |
+| `js/body.js` | The 3D body: which muscles an exercise trains (read from its name) and lighting them up |
 | `js/store.js` | Sign-in, saving, offline copies |
 | `js/config.js` | The address the app talks to |
 | `css/app.css` | The look. One block of colors per theme at the top |
-| `img/` | The mountains: one picture for the shape, one for the light, colored by the theme |
+| `img/` | The mountains: one picture for the shape, one for the light, colored by the theme. The body works the same way, plus a map of its muscles |
 | `sw.js` | Keeps the app on the phone so it opens without a signal |
 | `supabase/migrations/` | The table and its access rules |
 | `supabase/functions/prep/` | The only way in: passes on sign-ins and the owner's own entries |
@@ -31,3 +32,9 @@ database, which only answers the signed-in owner.
 3. Add one user under Authentication, Users, with "Auto Confirm User" on.
 
 The project's API keys must never appear in this repository. The app doesn't need one.
+
+## Credits
+
+The body is modeled from the muscle outlines in
+[react-native-body-highlighter](https://www.npmjs.com/package/react-native-body-highlighter), under the MIT license in
+`licenses/react-native-body-highlighter.txt`.

@@ -5,6 +5,7 @@
   font-display: swap;
 }
 /* One block per theme. Light always falls from the top left, on the mountains and on every object.
+   --sub is text on the sky, --f1 to --f3 the stone the body is carved from, --e2 and --e3 carbs and fat.
    --l is the shadow colour, --w the highlight colour, both written as channels so each use sets its own strength */
 :root,
 [data-theme='winter'] {
@@ -22,7 +23,8 @@
   --b2: oklch(0.948 0.015 255);
   --line: oklch(0.925 0.012 255);
   --ink: oklch(0.2 0.03 260);
-  --mute: oklch(0.48 0.035 260);
+  --mute: oklch(0.45 0.05 262);
+  --sub: oklch(0.35 0.1 262);
   --mark: oklch(0.58 0.18 256);
   --mark1: oklch(0.76 0.12 248);
   --mark2: oklch(0.45 0.18 262);
@@ -49,12 +51,21 @@
   --g4: color-mix(in oklab, var(--shade) 46%, var(--bg));
   --dent: oklch(var(--l) / 0.13);
   --dash: oklch(var(--l) / 0.14);
+  --rut: color-mix(in oklab, var(--shade) 30%, transparent);
+  --bead: var(--f2);
+  --f1: oklch(0.6 0.08 264);
+  --f2: oklch(0.865 0.04 262);
+  --f3: #fff;
+  --e2: oklch(0.81 0.145 80);
+  --e3: oklch(0.7 0.16 22);
 }
 [data-theme='sunrise'] {
   color-scheme: light;
   --on: #fff;
   --w: 1 0 0;
   --wa: 1;
+  --rut: color-mix(in oklab, var(--shade) 30%, transparent);
+  --bead: var(--f2);
   --la: 1;
   --ramp: var(--lit);
   --sky: oklch(0.875 0.066 28);
@@ -70,7 +81,8 @@
   --b2: oklch(0.95 0.017 50);
   --line: oklch(0.925 0.014 50);
   --ink: oklch(0.22 0.04 350);
-  --mute: oklch(0.47 0.045 350);
+  --mute: oklch(0.45 0.055 350);
+  --sub: oklch(0.37 0.1 350);
   --mark: oklch(0.63 0.2 30);
   --mark1: oklch(0.8 0.13 50);
   --mark2: oklch(0.5 0.19 20);
@@ -80,6 +92,11 @@
   --go1: oklch(0.4 0.09 348);
   --go2: oklch(0.2 0.055 345);
   --l: 0.42 0.1 345;
+  --f1: oklch(0.57 0.085 335);
+  --f2: oklch(0.885 0.045 38);
+  --f3: oklch(0.995 0.01 75);
+  --e2: oklch(0.83 0.145 82);
+  --e3: oklch(0.6 0.14 340);
 }
 [data-theme='black'],
 [data-theme='night'],
@@ -104,6 +121,8 @@
   --g4: color-mix(in oklab, var(--lit) 18%, var(--bg));
   --dent: oklch(1 0 0 / 0.075);
   --dash: oklch(1 0 0 / 0.16);
+  --rut: color-mix(in oklab, var(--lit) 17%, transparent);
+  --bead: color-mix(in oklab, var(--f2) 62%, var(--f3));
 }
 [data-theme='black'] {
   --sky: oklch(0.13 0.004 260);
@@ -119,6 +138,7 @@
   --line: oklch(0.28 0.008 260);
   --ink: oklch(0.975 0.003 250);
   --mute: oklch(0.73 0.012 255);
+  --sub: oklch(0.9 0.02 250);
   --mark: oklch(0.86 0.035 240);
   --mark1: oklch(0.99 0.005 240);
   --mark2: oklch(0.62 0.05 245);
@@ -128,6 +148,11 @@
   --go1: #fff;
   --go2: oklch(0.83 0.014 245);
   --off: oklch(0.44 0.01 260);
+  --f1: oklch(0.09 0.005 260);
+  --f2: oklch(0.34 0.012 260);
+  --f3: oklch(0.86 0.012 250);
+  --e2: oklch(0.68 0.1 240);
+  --e3: oklch(0.47 0.06 250);
 }
 [data-theme='night'] {
   --sky: oklch(0.155 0.03 350);
@@ -143,6 +168,7 @@
   --line: oklch(0.29 0.02 22);
   --ink: oklch(0.975 0.012 60);
   --mute: oklch(0.76 0.03 45);
+  --sub: oklch(0.9 0.055 55);
   --mark: oklch(0.72 0.185 42);
   --mark1: oklch(0.86 0.14 66);
   --mark2: oklch(0.55 0.185 32);
@@ -154,6 +180,11 @@
   --on: oklch(0.17 0.045 35);
   --off: oklch(0.46 0.025 25);
   --l: 0.03 0.02 10;
+  --f1: oklch(0.1 0.02 10);
+  --f2: oklch(0.34 0.045 25);
+  --f3: oklch(0.82 0.1 50);
+  --e2: oklch(0.88 0.13 92);
+  --e3: oklch(0.64 0.16 5);
 }
 [data-theme='aurora'] {
   --sky: oklch(0.17 0.045 280);
@@ -169,6 +200,7 @@
   --line: oklch(0.295 0.028 238);
   --ink: oklch(0.975 0.01 180);
   --mute: oklch(0.76 0.03 210);
+  --sub: oklch(0.91 0.05 180);
   --mark: oklch(0.8 0.14 172);
   --mark1: oklch(0.93 0.09 165);
   --mark2: oklch(0.58 0.12 185);
@@ -180,6 +212,11 @@
   --on: oklch(0.19 0.05 200);
   --off: oklch(0.47 0.035 235);
   --l: 0.03 0.03 265;
+  --f1: oklch(0.1 0.03 250);
+  --f2: oklch(0.36 0.05 225);
+  --f3: oklch(0.86 0.075 180);
+  --e2: oklch(0.88 0.14 112);
+  --e3: oklch(0.66 0.14 300);
 }
 [data-theme='gold'] {
   --sky: oklch(0.14 0.008 80);
@@ -195,6 +232,7 @@
   --line: oklch(0.285 0.013 80);
   --ink: oklch(0.975 0.012 90);
   --mute: oklch(0.75 0.025 85);
+  --sub: oklch(0.9 0.06 90);
   --mark: oklch(0.82 0.135 86);
   --mark1: oklch(0.95 0.09 95);
   --mark2: oklch(0.6 0.115 74);
@@ -205,6 +243,11 @@
   --go2: oklch(0.73 0.13 80);
   --on: oklch(0.2 0.04 80);
   --off: oklch(0.45 0.018 80);
+  --f1: oklch(0.1 0.01 80);
+  --f2: oklch(0.35 0.03 80);
+  --f3: oklch(0.9 0.07 88);
+  --e2: oklch(0.66 0.13 45);
+  --e3: oklch(0.9 0.03 95);
 }
 /* depth: s0 pressed in, s1 a key, s2 a card, s3 a heavy object */
 :root,
@@ -223,6 +266,11 @@
     0 2px 4px oklch(var(--l) / calc(0.12 * var(--la))), 0 12px 20px -4px oklch(var(--l) / calc(0.18 * var(--la))),
     0 34px 54px -14px oklch(var(--l) / calc(0.32 * var(--la)));
   --face: linear-gradient(160deg, var(--b1), var(--b2));
+  --h1: color-mix(in oklab, var(--mark2) 72%, black);
+  --h2: var(--mark);
+  --h3: color-mix(in oklab, var(--mark1) 65%, white);
+  --e1: var(--mark);
+  --dug: oklch(var(--l) / calc(0.34 * var(--la)));
 }
 * {
   box-sizing: border-box;
@@ -345,8 +393,12 @@ h2 {
 .mute {
   color: var(--mute);
 }
-.hot {
-  color: var(--mark);
+/* lines under a title, straight on the sky */
+.sub {
+  color: var(--sub);
+  font-size: 16px;
+  font-weight: 650;
+  margin-top: 5px;
 }
 .sm {
   font-size: 14px;
@@ -470,9 +522,9 @@ svg.g {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 15px;
-  font-weight: 550;
-  color: var(--mute);
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--sub);
   margin-top: 4px;
 }
 .date svg {
@@ -723,60 +775,6 @@ textarea::placeholder,
   padding: 20px 18px;
   margin-top: 16px;
 }
-.dn {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  background: none;
-  border-radius: 8px;
-  padding: 0 6px;
-  font-size: 17px;
-  font-weight: 600;
-}
-.dn span:last-child {
-  margin-inline-start: auto;
-}
-.dn svg,
-.all svg {
-  background: var(--ok);
-  color: var(--okon);
-  border-radius: 50%;
-  padding: 4px;
-  width: 24px;
-  height: 24px;
-}
-.list {
-  padding-block: 4px;
-}
-.all {
-  white-space: normal;
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  text-align: start;
-  background: none;
-  border-radius: 0;
-  border-top: 1px solid var(--line);
-  padding: 12px 0;
-  min-height: 64px;
-  font-size: 17px;
-}
-.all:first-of-type {
-  border: 0;
-}
-.all b span {
-  font-weight: 450;
-  font-size: 15px;
-}
-.all .go-i {
-  color: var(--mute);
-  background: none;
-  padding: 0;
-  width: 18px;
-}
 details summary {
   cursor: pointer;
   min-height: 44px;
@@ -809,39 +807,6 @@ details[open] > summary::after {
   border-radius: 26px;
   font-size: 18px;
 }
-.card.hero {
-  padding: 20px 0 0;
-  overflow: hidden;
-}
-.figs {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 16px;
-}
-.figs .card {
-  margin: 0;
-  padding: 14px;
-  border-radius: 24px;
-}
-.figs b {
-  display: block;
-  font-size: 25px;
-  line-height: 1.15;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-}
-.figs p {
-  font-size: 13px;
-  color: var(--mute);
-  margin-top: 2px;
-}
-#chart {
-  width: 100%;
-  height: 250px;
-  display: block;
-  touch-action: pan-y;
-}
 .sw {
   display: grid;
   grid-auto-flow: column;
@@ -859,7 +824,7 @@ details[open] > summary::after {
   color: var(--mute);
 }
 .sw [aria-pressed='true'] {
-  background: var(--card);
+  background: var(--face);
   color: var(--ink);
   box-shadow: var(--s1);
 }
@@ -881,44 +846,34 @@ td + td {
   text-align: end;
   padding-inline-start: 12px;
 }
+.grid {
+  margin-top: 14px;
+}
 .grid td,
 .grid th {
   text-align: center;
-  padding: 5px 0;
+  padding: 7px 0;
   font-size: 14px;
   border: 0;
 }
 .grid th:first-child {
   text-align: start;
-  width: 76px;
+  width: 72px;
+  font-weight: 650;
 }
+/* a dent in the snow for each thing to do, a ball in it once it is done */
 .dot {
   display: inline-block;
-  width: 26px;
-  height: 26px;
-  border-radius: 9px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
   background: var(--key);
+  box-shadow: var(--s0);
   vertical-align: middle;
 }
 .dot.y {
-  background: var(--ok);
-}
-.four {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 6px;
-}
-.four b {
-  display: block;
-  font-size: 20px;
-  line-height: 1.2;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-.four p {
-  font-size: 13px;
-  color: var(--mute);
+  background: radial-gradient(circle at 34% 28%, #fff 4%, var(--ok1) 18%, var(--ok) 52%, var(--ok2));
+  box-shadow: 0 5px 8px -2px oklch(var(--l) / calc(0.34 * var(--la)));
 }
 .set {
   position: relative;
@@ -952,9 +907,6 @@ td + td {
 }
 .set option {
   background: var(--card);
-}
-.set.t {
-  color: var(--mark);
 }
 .set input::-webkit-date-and-time-value {
   text-align: end;
@@ -997,8 +949,6 @@ td + td {
 }
 /* ---- Today: a snowy descent for weight, then objects standing on the snow ---- */
 .bare,
-.dn,
-.all,
 .sw button {
   box-shadow: none;
 }
@@ -1059,7 +1009,8 @@ button.bare {
   line-height: 1.15;
 }
 .days span {
-  color: var(--mute);
+  color: var(--sub);
+  font-weight: 650;
 }
 .days b {
   font-size: 19px;
@@ -1139,8 +1090,8 @@ button.bare {
   margin-top: 8px;
   line-height: 1.35;
   font-size: 14px;
-  font-weight: 550;
-  color: var(--mute);
+  font-weight: 650;
+  color: var(--sub);
 }
 .scene .no b {
   opacity: 0.35;
@@ -1452,6 +1403,524 @@ button.say small {
   font-weight: 600;
   letter-spacing: 0;
   color: var(--mute);
+}
+
+/* ---- Workout: a carved body lit where it trains, then a weight plate for every set ---- */
+.fig {
+  display: block;
+}
+.big-say {
+  font-size: 25px;
+  line-height: 1.14;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.big-say + .mute {
+  margin-top: 8px;
+}
+.stage {
+  position: relative;
+  height: 376px;
+  margin: 0 -16px;
+  overflow-x: clip;
+}
+.stage .peaks {
+  bottom: 78px;
+  opacity: 0.55;
+}
+.stage::before,
+.stage::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+}
+/* the snow they stand on, then their shadows */
+.stage::before {
+  height: 118px;
+  background: linear-gradient(transparent, var(--bg) 46%);
+}
+.stage::after {
+  bottom: 6px;
+  height: 34px;
+  background:
+    radial-gradient(closest-side, oklch(var(--l) / calc(0.3 * var(--la))), transparent) 26% 0 / 168px 34px no-repeat,
+    radial-gradient(closest-side, oklch(var(--l) / calc(0.3 * var(--la))), transparent) 88% 0 / 168px 34px no-repeat;
+}
+.stage .fig {
+  position: absolute;
+  z-index: 1;
+  inset: 14px 0 20px;
+  width: 100%;
+  height: 342px;
+}
+.moves {
+  margin-top: 22px;
+}
+.move {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  min-height: 66px;
+  padding: 9px 0;
+  text-align: start;
+  white-space: normal;
+  font-weight: 500;
+}
+button.move {
+  background: none;
+  box-shadow: none;
+  border-radius: 14px;
+}
+.move b {
+  display: block;
+  font-size: 17px;
+  line-height: 1.2;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.move small {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+  color: var(--mute);
+}
+.discs {
+  display: flex;
+  gap: 5px;
+  flex: none;
+}
+.discs i {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  background: radial-gradient(circle closest-side, var(--b1) 66%, var(--b2) 69% 86%, var(--b1) 90%);
+  box-shadow: var(--s1);
+}
+.discs .y {
+  color: var(--okon);
+  font-size: 16px;
+  font-weight: 800;
+  background: radial-gradient(circle closest-side, var(--ok1) 64%, var(--ok) 68% 86%, var(--ok1) 92%);
+}
+.discs:has(:nth-child(4)) i {
+  width: 34px;
+  height: 34px;
+}
+.rail {
+  display: flex;
+  gap: 6px;
+  margin: 14px -24px 0;
+  padding: 0 18px 8px;
+  overflow: auto hidden;
+  scroll-snap-type: x proximity;
+  scroll-padding: 18px;
+  scrollbar-width: none;
+}
+.rail::-webkit-scrollbar {
+  display: none;
+}
+.rail button {
+  flex: none;
+  width: 138px;
+  text-align: center;
+  scroll-snap-align: start;
+}
+.rail b {
+  display: block;
+  font-size: 17px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+.rail small {
+  display: block;
+  margin-top: 4px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--mute);
+}
+.bust {
+  width: 138px;
+  height: 172px;
+}
+.mini {
+  flex: none;
+  width: 86px;
+  height: 106px;
+}
+.wtop {
+  padding: 14px 4px 0;
+}
+.wtop .plain {
+  color: var(--sub);
+}
+.wtop .seg {
+  margin-top: 8px;
+}
+.now-ex {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 168px;
+  margin-top: 6px;
+  padding: 0 124px 0 4px;
+}
+.now-ex h1 {
+  font-size: clamp(25px, 7.6cqw, 31px);
+  margin-top: 6px;
+  text-wrap: balance;
+}
+.now-ex .close {
+  position: absolute;
+  right: -8px;
+  top: -4px;
+  width: 144px;
+  height: 180px;
+}
+.discs.large {
+  justify-content: center;
+  gap: 18px;
+  margin-top: 6px;
+}
+.discs.large button {
+  text-align: center;
+}
+.discs.large i,
+.discs.large:has(:nth-child(4)) i {
+  width: 58px;
+  height: 58px;
+  font-size: 17px;
+}
+.discs.large:has(:nth-child(5)) i {
+  width: 46px;
+  height: 46px;
+}
+.discs.large .y {
+  font-size: 23px;
+}
+.discs.large small {
+  display: block;
+  margin-top: 8px;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--sub);
+}
+.discs.large [aria-current] i {
+  box-shadow:
+    var(--s1),
+    0 0 0 3px var(--mark);
+}
+.beat {
+  font-size: 16px;
+  font-weight: 750;
+  color: var(--mark);
+}
+
+/* ---- Plan: a track down the hill with a ball for every day ---- */
+.week {
+  position: relative;
+  padding-top: 6px;
+  margin-top: 14px;
+}
+.track {
+  position: absolute;
+  left: -6px;
+  top: 0;
+  width: 90px;
+  overflow: visible;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(transparent, #000 44px calc(100% - 30px), transparent);
+  mask: linear-gradient(transparent, #000 44px calc(100% - 30px), transparent);
+}
+.week button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding-inline-start: 88px;
+  position: relative;
+}
+.week small {
+  display: block;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--sub);
+}
+.week b {
+  display: block;
+  font-size: 23px;
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.week em {
+  display: block;
+  margin-top: 3px;
+  font-style: normal;
+  font-size: 14px;
+  color: var(--mute);
+}
+@container (max-width: 350px) {
+  .week button {
+    padding-inline-start: 82px;
+  }
+  .week b {
+    font-size: 20px;
+  }
+  .week em {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.week .off b {
+  font-size: 18px;
+  font-weight: 650;
+  color: var(--mute);
+}
+.week .t small {
+  color: var(--mark);
+}
+.week + .ground {
+  margin-top: 0;
+  background: none;
+}
+.swap {
+  margin-top: 8px;
+}
+.swap button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 78px;
+}
+.swap .mini {
+  width: 64px;
+  height: 76px;
+}
+.swap b {
+  display: block;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+.swap small {
+  font-size: 14px;
+  color: var(--mute);
+}
+.swap svg {
+  margin-inline-start: auto;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: 50%;
+  color: var(--okon);
+  background: var(--ok);
+}
+.lay {
+  width: 100%;
+  height: 320px;
+  margin: 10px 0 18px;
+}
+.eat {
+  display: grid;
+  gap: 20px;
+  margin-top: 22px;
+}
+.eat b {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+.eat small {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+  color: var(--mute);
+}
+.big3 {
+  gap: 18px;
+  margin-top: 30px;
+}
+.big3 div {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  column-gap: 16px;
+  align-items: center;
+}
+.big3 i {
+  grid-row: span 2;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 34% 28%,
+    #fff 4%,
+    color-mix(in oklab, var(--e) 55%, white) 20%,
+    var(--e) 55%,
+    color-mix(in oklab, var(--e) 72%, black)
+  );
+  box-shadow: 0 6px 10px -2px oklch(var(--l) / calc(0.34 * var(--la)));
+}
+.big3 p {
+  font-size: 18px;
+}
+.big3 b {
+  font-size: 24px;
+}
+.big3 small {
+  margin-top: 0;
+}
+
+/* ---- Progress ---- */
+.figs {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  justify-content: space-between;
+  align-items: end;
+  gap: 12px;
+  padding: 22px 4px 0;
+}
+.figs b {
+  display: block;
+  font-size: 27px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.figs div:first-child b {
+  font-size: 48px;
+  letter-spacing: -0.04em;
+}
+.figs span {
+  margin-inline-start: 5px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.figs p {
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--sub);
+}
+#chart {
+  display: block;
+  width: calc(100% + 32px);
+  height: 286px;
+  margin: 6px -16px 0;
+  touch-action: pan-y;
+}
+#chart + .ground .sw {
+  margin-top: 10px;
+}
+.turn {
+  display: flex;
+  gap: 10px;
+}
+.turn button {
+  width: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.heat {
+  width: 100%;
+  height: 320px;
+  margin-top: 22px;
+}
+.vol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 22px;
+  margin-top: 26px;
+}
+.vol p {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--mute);
+}
+.vol b {
+  font-size: 16px;
+  font-weight: 750;
+  color: var(--ink);
+}
+.vol .tube {
+  margin-top: 7px;
+}
+.choose {
+  position: relative;
+  margin-top: 14px;
+}
+.choose select {
+  width: 100%;
+  height: 52px;
+  padding: 0 46px 0 20px;
+  border: 0;
+  border-radius: 26px;
+  appearance: none;
+  background: var(--face);
+  box-shadow: var(--s1);
+  font-size: 17px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+.choose svg {
+  position: absolute;
+  right: 20px;
+  top: 17px;
+  pointer-events: none;
+}
+/* blocks of snow, each session a step higher */
+.climb {
+  display: flex;
+  align-items: flex-end;
+  margin: 26px 0 14px;
+}
+.climb div {
+  flex: 1;
+  max-width: 74px;
+  text-align: center;
+}
+.climb b {
+  font-size: 16px;
+  font-weight: 800;
+}
+.climb small {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--mute);
+}
+.climb i {
+  display: block;
+  margin-top: 6px;
+  border-radius: 9px 9px 0 0;
+  background: linear-gradient(var(--f3) 11px, color-mix(in oklab, var(--f2) 70%, var(--bg)) 13px, var(--bg));
+  box-shadow:
+    inset 1px 0 0 oklch(var(--w) / calc(0.6 * var(--wa))),
+    -5px 0 9px -4px oklch(var(--l) / calc(0.22 * var(--la)));
+}
+.climb div:last-child i {
+  background: linear-gradient(var(--mark1) 11px, var(--mark) 13px, var(--bg));
+}
+.climb.none div:last-child i {
+  background: linear-gradient(var(--f3) 11px, color-mix(in oklab, var(--f2) 70%, var(--bg)) 13px, var(--bg));
 }
 
 /* bottom bar */
