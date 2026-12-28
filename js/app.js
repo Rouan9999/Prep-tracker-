@@ -2554,6 +2554,22 @@ document.addEventListener('click', ev => {
   } else if (a === 'range') range = +v;
   render(true);
 });
+/* iPhone: a second quick tap on plain text or a gap would zoom the page. Taps on controls are left alone. */
+let tapped = 0;
+document.addEventListener(
+  'touchend',
+  e => {
+    if (
+      e.timeStamp - tapped < 400 &&
+      e.cancelable &&
+      !e.target.closest('button,a,input,select,textarea,label,summary,[data-a]')
+    )
+      e.preventDefault();
+    tapped = e.timeStamp;
+  },
+  { passive: false },
+);
+document.addEventListener('gesturestart', e => e.preventDefault());
 $('#sheet').addEventListener('pointerdown', e => {
   if (e.target.id === 'sheet') closeSheet();
 });

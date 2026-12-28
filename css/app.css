@@ -311,6 +311,20 @@
   box-sizing: border-box;
   min-width: 0;
 }
+/* No zooming, like any other app. iPhones only drop the double tap zoom for "none", which also stops a
+   scroll from starting there, so just the buttons people tap fast get it. app.js covers the rest. */
+html {
+  touch-action: pan-x pan-y;
+}
+[data-a='step'],
+[data-a='nudge'],
+[data-a='drink'],
+[data-a='undrink'],
+[data-a='week'],
+[data-a='day'][data-v='7'],
+[data-a='day'][data-v='-7'] {
+  touch-action: none;
+}
 html,
 body {
   height: 100%;
@@ -456,6 +470,8 @@ textarea {
   color: inherit;
 }
 button {
+  -webkit-user-select: none;
+  user-select: none;
   min-height: 44px;
   border: 0;
   border-radius: 22px;
@@ -1300,7 +1316,6 @@ button.bare {
   font-size: 14px;
   font-weight: 700;
   text-align: center;
-  touch-action: manipulation;
 }
 .sips i {
   display: grid;
