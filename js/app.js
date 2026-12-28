@@ -69,6 +69,9 @@ let tab = 'today',
   arg = '',
   stale = false;
 const cfg = () => merge({ unit: 'lb', supps: [] }, doc('settings', 'app'));
+/* ounces a day */
+const waterGoal = () => cfg().waterGoal || 100;
+const drunk = d => day(d).water || 0;
 const goalOn = d => {
   const m = cfg().stepGoals || {},
     k = Object.keys(m)
@@ -203,6 +206,7 @@ const G = {
   weight:
     '<path d="M5 4h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2zM7.5 11a5 5 0 019 0zM12 11l1.6-2.6"/>',
   food: '<path d="M5 3v5a3 3 0 006 0V3M8 3v18M16.500 3c-2 2-2.500 5-2.500 8.500h3.500zM17.500 3v18"/>',
+  water: '<path d="M12 3s6.500 6.800 6.500 11.500a6.500 6.500 0 01-13 0C5.500 9.800 12 3 12 3zM9 14.500a3 3 0 003 3"/>',
   steps:
     '<path d="M3 17.500V8.500c1.500 1.200 3 1 4.200-.500l1.300-1.500 3.500 4.500c1 1.200 2.500 1.800 4 2 3 .400 5 1.500 5 4.500zM3 17.500h18M11 9.800l-1.700 1.500M13 11.800l-1.500 1.500"/>',
   cardio:
@@ -284,7 +288,7 @@ const allSupps = d => {
 const filled = d => {
   const v = day(d),
     l = log(d),
-    a = [has(v.weight), has(v.food?.kcal), has(v.steps), allSupps(d)];
+    a = [has(v.weight), has(v.food?.kcal), drunk(d) >= waterGoal(), has(v.steps), allSupps(d)];
   if (plan().week[dow(d)] || l.done) a.push(!!(l.done || l.skipped));
   return a.filter(Boolean).length / a.length;
 };
@@ -336,6 +340,80 @@ const pill = i => {
   const [a, h, b] = PILL[i % PILL.length],
     hue = h === 'gold' ? 78 : `calc(var(--mh) + ${h})`;
   return `--p:oklch(${a} ${hue});--q:oklch(${b} ${hue})`;
+};
+/* water: a bottle that fills as you drink. `sips` is what undo takes back, `from` where the level was before a tap */
+const CUP = 8,
+  BOTTLE = 16;
+let sips = {},
+  from = null;
+const levelAt = oz => (oz ? 244 - 152 * Math.min(1.06, oz / waterGoal()) : 256).toFixed(1);
+const level = () => {
+  const l = $('#level');
+  return l && new DOMMatrix(getComputedStyle(l).transform).m42;
+};
+const toGo = left =>
+  left <= 0
+    ? 'Goal hit'
+    : left <= CUP
+      ? `${left} oz to go`
+      : `About ${Math.ceil(left / CUP - 0.5)} cups${left < waterGoal() ? ' to go' : ''}`;
+const GLASS =
+  'M56 50C56 64 48 70 38 75 25 82 20 90 20 104V224Q20 244 40 244H112Q132 244 132 224V104C132 90 127 82 114 75 104 70 96 64 96 50Z';
+const bottle = oz => {
+  const g = waterGoal(),
+    y = levelAt(oz);
+  return `<button class="bare bottle" data-a="sheet" data-v="water" aria-label="${N(oz)} of ${N(g)} ounces of water. Type the total"><svg viewBox="-34 -8 212 280" aria-hidden="true"><defs>
+<linearGradient id="gl"><stop stop-color="var(--g1)"/><stop offset=".3" stop-color="var(--g2)"/><stop offset=".68" stop-color="var(--g3)"/><stop offset="1" stop-color="var(--g4)"/></linearGradient>
+<linearGradient id="wt"><stop stop-color="var(--wt2)"/><stop offset=".3" stop-color="var(--wt1)"/><stop offset=".62" stop-color="var(--wt)"/><stop offset="1" stop-color="var(--wt2)"/></linearGradient>
+<linearGradient id="wb" gradientUnits="userSpaceOnUse" x1="20" x2="132"><stop stop-color="var(--wt2)"/><stop offset=".13" stop-color="var(--wt)"/><stop offset=".3" stop-color="var(--wt1)"/><stop offset=".6" stop-color="var(--wt)"/><stop offset="1" stop-color="var(--wt2)"/></linearGradient>
+<linearGradient id="ws" x2="1" y2=".4"><stop stop-color="var(--wt1)"/><stop offset="1" stop-color="var(--wt)"/></linearGradient>
+<linearGradient id="deep" x2="0" y2="1"><stop stop-color="var(--wt2)" stop-opacity="0"/><stop offset="1" stop-color="var(--wt2)" stop-opacity=".55"/></linearGradient>
+<linearGradient id="cap"><stop stop-color="var(--go2)"/><stop offset=".3" stop-color="var(--go1)"/><stop offset=".62" stop-color="var(--go)"/><stop offset="1" stop-color="var(--go2)"/></linearGradient>
+<linearGradient id="shine" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity=".1"/></linearGradient>
+<filter id="soft" x="-40%" y="-150%" width="180%" height="400%"><feGaussianBlur stdDeviation="6"/></filter><clipPath id="in"><path d="${GLASS}"/></clipPath></defs>
+<g filter="url(#soft)"><ellipse cx="94" cy="250" rx="70" ry="9" class="cast"/>${oz ? `<ellipse cx="112" cy="254" rx="44" ry="6" fill="var(--wt)" opacity="${(0.55 * Math.min(1, oz / g)).toFixed(2)}"/>` : ''}</g>
+<path d="M57 18V12Q57 0 69 0H83Q95 0 95 12V18" fill="none" stroke="url(#cap)" stroke-width="8"/>
+<path d="M52 44V52C52 62 44 66 34 71 20 78 14 87 14 102V226Q14 250 38 250H114Q138 250 138 226V102C138 87 132 78 118 71 108 66 100 62 100 52V44Z" fill="url(#gl)" class="glass"/>
+<g clip-path="url(#in)"><g id="level" data-y="${y}" style="transform:translateY(${from ?? y}px)"><g class="slosh"><path d="M-10 0H162V190H-10Z" fill="url(#wb)"/><path d="M-10 0H162V190H-10Z" fill="url(#deep)"/><ellipse cx="76" rx="58" ry="10" fill="url(#ws)"/></g>${[
+    [48, 60, 4],
+    [66, 84, 2.5],
+    [84, 52, 3.5],
+    [101, 78, 5],
+    [112, 60, 2.5],
+  ]
+    .map(
+      ([x, d, r], i) =>
+        `<circle class="fizz" cx="${x}" cy="${d}" r="${r}" fill="#fff" style="--d:${-d}px;animation-delay:${i * 90}ms"/>`,
+    )
+    .join('')}</g></g>
+<g class="marks">${[1, 0.75, 0.5, 0.25]
+    .map(q => {
+      const Y = levelAt(q * g);
+      return `<path d="M22 ${Y}h${q === 1 ? 20 : 12}"/><text x="4" y="${+Y + 4.5}" text-anchor="end">${Math.round(g * q)}</text>`;
+    })
+    .join('')}</g>
+<g class="gloss"><path d="M40 241C62 246 92 246 113 240" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity=".45"/><rect x="29" y="100" width="9" height="116" rx="4.500" fill="url(#shine)"/><rect x="44" y="104" width="3" height="66" rx="1.500" fill="url(#shine)" opacity=".7"/><path d="M129 108V220" stroke="#fff" stroke-width="2.500" stroke-linecap="round" opacity=".5"/><path d="M60 54C59 66 50 73 41 78" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" opacity=".8"/></g>
+<rect x="46" y="16" width="60" height="30" rx="7" fill="url(#cap)"/>${[54, 61, 68, 76, 84, 91, 98].map(x => `<path d="M${x} 23V41" class="rib"/>`).join('')}<rect x="50" y="17.500" width="52" height="2" rx="1" fill="#fff" opacity=".35"/></svg></button>`;
+};
+const TUMBLER =
+    '<svg viewBox="0 0 40 44" aria-hidden="true"><path d="M7 7L11 37Q11.500 41 16 41H24Q28.500 41 29 37L33 7Z" fill="url(#gl)"/><path d="M8.700 17L11.300 36.500Q11.800 39.500 16 39.500H24Q28.200 39.500 28.700 36.500L31.300 17Z" fill="url(#wt)"/><ellipse cx="20" cy="17" rx="11.300" ry="2.600" fill="url(#ws)"/><ellipse cx="20" cy="7" rx="13" ry="3" class="lip"/><path d="M12.500 13L15 34" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".6"/></svg>',
+  FLASK =
+    '<svg viewBox="0 0 40 44" aria-hidden="true"><rect x="14.500" y="1" width="11" height="6" rx="1.800" fill="url(#cap)"/><path d="M15.500 8V10C15.500 13 10.500 13.500 10.500 19V37Q10.500 42 15 42H25Q29.500 42 29.500 37V19C29.500 13.500 24.500 13 24.500 10V8Z" fill="url(#gl)"/><path d="M12 19V37Q12 40.500 15.500 40.500H24.500Q28 40.500 28 37V19Z" fill="url(#wt)"/><ellipse cx="20" cy="19" rx="8" ry="2" fill="url(#ws)"/><path d="M14.800 23V36" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".6"/></svg>';
+const vWater = () => {
+  const oz = drunk(date),
+    g = waterGoal(),
+    last = (sips[date] || []).at(-1);
+  return `<section class="water"><div><h2>Water</h2><p class="mute">${oz ? `<b class="num" style="color:var(--ink)">${N(oz)}</b> of ${N(g)} oz` : `Goal: ${N(g)} oz a day`}</p><p class="${oz >= g ? 'hit' : 'mute'}">${toGo(g - oz)}</p>
+${last ? `<button class="plain" data-a="undrink"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4M4.500 9H14a5 5 0 010 10h-3"/></svg>Undo ${last} oz</button>` : ''}
+<div class="sips">${[
+    [CUP, 'cup', TUMBLER],
+    [BOTTLE, 'bottle', FLASK],
+  ]
+    .map(
+      ([n, k, art]) =>
+        `<button class="bare" data-a="drink" data-v="${n}" aria-label="Add a ${k} of water, ${n} ounces"><i>${art}</i>+${n} oz</button>`,
+    )
+    .join('')}</div></div>${bottle(oz)}</section>`;
 };
 const why = () => doc('plan', 'why');
 const lines = () => {
@@ -394,6 +472,7 @@ ${
         .join('')}</div></section>`
     : ''
 }
+${vWater()}
 <section><div class="line"><div><h2>Steps</h2><p class="mute">${k ? `<b class="num" style="color:var(--ink)">${N(k.avg)}</b> a day, goal ${N(k.goal || 0)}` : sg ? `Goal: ${N(sg)} a day on average` : 'Set a goal in settings'}</p></div>${plus('steps', 'Log steps')}</div>
 <div class="wk">${wd
     .map(d => {
@@ -446,7 +525,7 @@ function vSetup() {
   return `<header class="top"><h1 style="font-size:34px">Settings</h1><button data-a="tab" data-v="today">Done</button></header>
 <div class="card"><h2>Theme</h2><div class="looks">${THEMES.map(([k, n]) => `<button class="bare" data-a="theme" data-v="${k}" aria-pressed="${k === l.name}"><span class="pv" data-theme="${k}"><span class="peaks"></span><em></em></span>${n}</button>`).join('')}</div>
 <div class="row" style="margin-top:22px"><label for="snow"><b>Snow</b></label><button class="tog" id="snow" role="switch" aria-checked="${!!l.snow}" data-a="snow"></button></div></div>
-<div class="card"><h2>Targets</h2>${f('sg', 'stepGoal', 'Average steps a day', goalOn(today()), 'inputmode="numeric"')}${f('gw', 'goalWeight', 'Stage weight, lb', c.goalWeight, 'inputmode="decimal"')}${f('sd', 'show', 'Show date', c.show, 'type="date"')}<div class="set"><label for="un">Lift loads in</label><select id="un" data-c="unit"><option ${c.unit === 'lb' ? 'selected' : ''}>lb</option><option ${c.unit === 'kg' ? 'selected' : ''}>kg</option></select></div>${f('su', 'supps', 'Supplements', c.supps.join(', '))}</div>
+<div class="card"><h2>Targets</h2>${f('sg', 'stepGoal', 'Average steps a day', goalOn(today()), 'inputmode="numeric"')}${f('wg', 'waterGoal', 'Water a day, oz', waterGoal(), 'inputmode="numeric"')}${f('gw', 'goalWeight', 'Stage weight, lb', c.goalWeight, 'inputmode="decimal"')}${f('sd', 'show', 'Show date', c.show, 'type="date"')}<div class="set"><label for="un">Lift loads in</label><select id="un" data-c="unit"><option ${c.unit === 'lb' ? 'selected' : ''}>lb</option><option ${c.unit === 'kg' ? 'selected' : ''}>kg</option></select></div>${f('su', 'supps', 'Supplements', c.supps.join(', '))}</div>
 <div class="card"><div class="row"><div><h2>Account</h2><p class="mute sm" style="overflow-wrap:anywhere">${esc(email())}</p></div><button data-a="signout" style="flex:none">Sign out</button></div></div>`;
 }
 
@@ -464,7 +543,7 @@ const SHEETS = {
         `<button data-a="${a}" data-v="${k}">${icon(k)}<span>${n}<small>${s}</small></span></button>`;
     return [
       'Log',
-      `<div class="tiles">${t('weight', 'Weight', has(v.weight) ? one(v.weight) + ' lb' : 'Not yet')}${t('food', 'Food', has(v.food?.kcal) ? N(v.food.kcal) + ' cal' : 'Not yet')}${t('steps', 'Steps', has(v.steps) ? N(v.steps) : 'Not yet')}${t('cardio', 'Cardio', v.cardio?.done ? 'Done' : 'Not yet')}${t('workout', 'Workout', esc(l.done ? 'Done' : w ? w.title : 'Rest day'), 'tab')}${t('note', 'Note', v.note ? 'Added' : 'Not yet')}</div><button class="big" style="margin-top:12px;display:flex;align-items:center;justify-content:center;gap:10px" data-a="tab" data-v="why">${icon('why')}Don’t fold</button>`,
+      `<div class="tiles">${t('weight', 'Weight', has(v.weight) ? one(v.weight) + ' lb' : 'Not yet')}${t('food', 'Food', has(v.food?.kcal) ? N(v.food.kcal) + ' cal' : 'Not yet')}${t('water', 'Water', v.water ? N(v.water) + ' oz' : 'Not yet')}${t('steps', 'Steps', has(v.steps) ? N(v.steps) : 'Not yet')}${t('cardio', 'Cardio', v.cardio?.done ? 'Done' : 'Not yet')}${t('workout', 'Workout', esc(l.done ? 'Done' : w ? w.title : 'Rest day'), 'tab')}${t('note', 'Note', v.note ? 'Added' : 'Not yet')}${t('why', 'Don’t fold', 'Why you started', 'tab')}</div>`,
     ];
   },
   weight() {
@@ -475,6 +554,12 @@ const SHEETS = {
     return [
       'Morning weight',
       `<div style="margin-block:22px 26px">${stp('weight', 'weight', v.weight, 'lb', 'decimal', p ? one(p.w) : '0.0')}</div><button class="go big" data-a="close" data-v="save">Save</button><p class="mute sm ctr" style="margin-top:14px">${p ? `Last: ${one(p.w)} lb on ${fmt(p.d)}` : 'After the bathroom, before food'}</p>`,
+    ];
+  },
+  water() {
+    return [
+      'Water',
+      `<div style="margin-block:22px 26px">${stp('water', 'water', day(date).water, `of ${N(waterGoal())} oz`, 'numeric', '0')}</div><button class="go big" data-a="close" data-v="save">Save</button><p class="mute sm ctr" style="margin-top:14px">A cup is ${CUP} oz, a regular bottle is about ${BOTTLE}</p>`,
     ];
   },
   steps() {
@@ -770,6 +855,7 @@ function vProgress() {
   const rows = [
     ['Weight', d => [has(day(d).weight)]],
     ['Food', d => [has(day(d).food?.kcal)]],
+    ['Water', d => [drunk(d) >= waterGoal()]],
     ['Supps', d => [c.supps.length > 0 && c.supps.every(s => day(d).supps?.[slug(s)])]],
     ['Workout', d => [!!log(d).done, !plan().week[dow(d)] && !log(d).done]],
     ['Cardio', d => [!!day(d).cardio?.done]],
@@ -939,7 +1025,7 @@ ${
         .map(([k, n]) => `<button aria-pressed="${f === k}" data-a="food" data-v="${k}">${n}</button>`)
         .join('')}</div>
 <div class="table">${dinner(m)}</div>
-<div class="eat big3">${EAT.map(([k, n, , say], i) => `<div><i style="--e:var(--e${i + 1})"></i><p><b>${N(m[k])} g</b> ${n}</p><small>${say}</small></div>`).join('')}</div>
+<div class="eat big3">${EAT.map(([k, n, , say], i) => `<div><i style="--e:var(--e${i + 1})"></i><p><b>${N(m[k])} g</b> ${n}</p><small>${say}</small></div>`).join('')}<div><i class="drop"></i><p><b>${N(waterGoal())} oz</b> water</p><small>${toGo(waterGoal())}, sipped through the day</small></div></div>
 ${athome(t) ? `<p class="mute" style="margin-top:22px">These are your numbers while you’re home. After ${fmt(c.home.until)} it’s ${N(c.macros[f].kcal)} calories and ${N(c.macros[f].p)} g protein.</p>` : ''}
 ${mealsOn(t, f).length ? '<button class="big" style="margin-top:24px;height:54px;font-size:17px" data-a="sheet" data-v="meals">See a full day of meals</button>' : ''}</section>`
     : ''
@@ -1172,6 +1258,13 @@ function render(force) {
   shell.classList.toggle('flat', !app.querySelector('.scene,.stage,#chart'));
   app.className = app.querySelector('.ground') ? 'p' : '';
   app.scrollTop = y;
+  const l = from !== null && $('#level');
+  from = null;
+  if (l) {
+    l.getBoundingClientRect(); // starts the pour from the old level
+    l.style.transform = `translateY(${l.dataset.y}px)`;
+    l.closest('svg').classList.add('pour');
+  }
   for (const t of TABS) {
     const b = $('#t-' + t);
     if (b) t === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
@@ -1239,6 +1332,13 @@ shell.addEventListener('input', ev => {
   } else if (f === 'steps') {
     v = num(t.value, 1);
     if (!bad(Number.isNaN(v) || v > 150000)) put({ steps: v });
+  } else if (f === 'water') {
+    v = num(t.value, 1);
+    if (!bad(Number.isNaN(v) || v > 400)) {
+      from ??= level();
+      put({ water: v });
+      delete sips[date];
+    }
   } else if (f === 'cmin') {
     v = num(t.value, 1);
     if (!bad(Number.isNaN(v) || v > 600) && cdraft) cdraft.min = v;
@@ -1287,9 +1387,9 @@ shell.addEventListener('change', ev => {
     render(true);
   } else if (c) {
     let v = t.value;
-    if (c === 'stepGoal' || c === 'goalWeight') {
-      v = num(v, c === 'stepGoal');
-      if (Number.isNaN(v)) {
+    if (c === 'stepGoal' || c === 'goalWeight' || c === 'waterGoal') {
+      v = num(v, c !== 'goalWeight');
+      if (Number.isNaN(v) || (c === 'waterGoal' && v > 400)) {
         t.setAttribute('aria-invalid', 'true');
         return;
       }
@@ -1359,7 +1459,7 @@ document.addEventListener('click', ev => {
     return;
   }
   if (a === 'close') {
-    const i = v && $('#weight,#steps');
+    const i = v && $('#weight,#steps,#water');
     if (i && !i.value.trim()) {
       i.focus();
       return;
@@ -1377,7 +1477,7 @@ document.addEventListener('click', ev => {
       w = b.dataset.k === 'weight',
       cur = num(n.value),
       x = has(cur) && !Number.isNaN(cur) ? cur : num(n.placeholder) || (w ? 150 : 0);
-    n.value = w ? +(x + v * 0.1).toFixed(1) : Math.max(0, x + v * 5);
+    n.value = w ? +(x + v * 0.1).toFixed(1) : Math.max(0, x + v * (b.dataset.k === 'water' ? CUP : 5));
     n.dispatchEvent(new Event('input', { bubbles: true }));
     return;
   }
@@ -1417,7 +1517,13 @@ document.addEventListener('click', ev => {
     const d = add(date, +v);
     date = d > today() ? today() : d;
   } else if (a === 'now') date = today();
-  else if (a === 'supp') save('days/' + date, { date, supps: { [v]: !day(date).supps?.[v] } });
+  else if (a === 'drink' || a === 'undrink') {
+    const n = a === 'drink' ? +v : -(sips[date] || []).pop();
+    if (!n || drunk(date) + n > 400) return;
+    if (n > 0) (sips[date] ??= []).push(n);
+    from = level();
+    save('days/' + date, { date, water: Math.max(0, drunk(date) + n) || null });
+  } else if (a === 'supp') save('days/' + date, { date, supps: { [v]: !day(date).supps?.[v] } });
   else if (a === 'skip') save(L, { ...base(), skipped: !log(date).skipped });
   else if (a === 'pick') {
     over = true;

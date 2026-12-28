@@ -1,6 +1,6 @@
 # Prep
 
-A phone-first contest prep tracker: weight, food, steps, supplements, cardio and workouts, set by set.
+A phone-first contest prep tracker: weight, food, water, steps, supplements, cardio and workouts, set by set.
 Plain HTML, CSS and JavaScript with no build step, served by GitHub Pages. Entries live in Supabase.
 
 No personal data belongs in this repository. Entries, targets and the training plan are all in the

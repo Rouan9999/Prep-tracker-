@@ -58,6 +58,10 @@
   --f3: #fff;
   --e2: oklch(0.81 0.145 80);
   --e3: oklch(0.7 0.16 22);
+  --wt: oklch(0.71 0.13 232);
+  --wt1: oklch(0.87 0.075 222);
+  --wt2: oklch(0.55 0.13 246);
+  --gloss: 0.9;
 }
 [data-theme='sunrise'] {
   color-scheme: light;
@@ -122,6 +126,10 @@
   --dent: oklch(1 0 0 / 0.075);
   --dash: oklch(1 0 0 / 0.16);
   --rut: color-mix(in oklab, var(--lit) 17%, transparent);
+  --wt: oklch(0.7 0.115 235);
+  --wt1: oklch(0.86 0.08 222);
+  --wt2: oklch(0.48 0.115 248);
+  --gloss: 0.5;
   --bead: color-mix(in oklab, var(--f2) 62%, var(--f3));
 }
 [data-theme='black'] {
@@ -1236,6 +1244,150 @@ button.bare {
   box-shadow: 0 1px 2px oklch(var(--l) / 0.3);
 }
 
+/* water: the bottle fills, two taps to add, one to take back */
+.water {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.water > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.water .hit {
+  color: var(--ink);
+  font-weight: 700;
+}
+.sips {
+  display: flex;
+  gap: 16px;
+  margin-top: auto;
+  padding-bottom: 6px;
+}
+.sips button {
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  touch-action: manipulation;
+}
+.sips i {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  margin-bottom: 9px;
+  border-radius: 50%;
+  background: var(--face);
+  box-shadow: var(--s1);
+}
+.sips i svg {
+  height: 43px;
+}
+.sips button:active i {
+  box-shadow: var(--s0);
+}
+.water .plain {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+}
+.water .plain svg {
+  width: 16px;
+}
+.bottle svg {
+  display: block;
+  height: 252px;
+  margin: -6px -10px -8px 0;
+  overflow: visible;
+}
+.bottle .glass {
+  stroke: oklch(var(--w) / calc(0.5 * var(--gloss)));
+  stroke-opacity: 0.6;
+}
+.bottle .cast {
+  fill: oklch(var(--l) / calc(0.3 * var(--la)));
+}
+.bottle .marks path {
+  stroke: var(--ink);
+  stroke-opacity: 0.4;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.bottle text {
+  font-size: 13px;
+  font-weight: 650;
+  fill: var(--mute);
+}
+.gloss {
+  opacity: var(--gloss);
+}
+.bottle .rib {
+  stroke: oklch(0 0 0 / 0.22);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.lip {
+  fill: var(--g1);
+  stroke: var(--g2);
+  stroke-width: 0.8;
+}
+.fizz {
+  opacity: 0;
+}
+.pour #level {
+  transition: transform 1s cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+.pour .slosh {
+  transform-origin: 76px 0;
+  animation: slosh 1.7s ease-out;
+}
+.pour .fizz {
+  animation: fizz 1.1s ease-out backwards;
+}
+@container (max-width: 350px) {
+  .bottle svg {
+    height: 214px;
+  }
+  .sips {
+    gap: 12px;
+  }
+  .sips i {
+    width: 54px;
+    height: 54px;
+  }
+}
+@keyframes slosh {
+  15% {
+    transform: rotate(6deg);
+  }
+  38% {
+    transform: rotate(-4deg);
+  }
+  60% {
+    transform: rotate(2.2deg);
+  }
+  80% {
+    transform: rotate(-1deg);
+  }
+}
+@keyframes fizz {
+  25% {
+    opacity: 0.75;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--d));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pour * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
 /* steps: a glass for each day, as tall as its goal */
 .num {
   font-size: 27px;
@@ -1773,6 +1925,14 @@ button.move {
     color-mix(in oklab, var(--e) 72%, black)
   );
   box-shadow: 0 6px 10px -2px oklch(var(--l) / calc(0.34 * var(--la)));
+}
+.big3 .drop {
+  --e: var(--wt);
+  width: 28px;
+  height: 28px;
+  margin: 5px 3px 0;
+  border-radius: 0 50% 50%;
+  rotate: 45deg;
 }
 .big3 p {
   font-size: 18px;
