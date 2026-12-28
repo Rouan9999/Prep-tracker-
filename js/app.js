@@ -2131,7 +2131,10 @@ document.addEventListener('click', ev => {
     delete pos[date + id];
   } else if (a === 'addex') {
     const id = 'x' + Date.now().toString(36);
-    save(L, { ...base(), ex: { [id]: { name: 'New exercise', added: true, count: 3, unit: cfg().unit } } });
+    save(L, {
+      ...base(),
+      ex: { [id]: { name: 'New exercise', added: true, count: cfg().sets || 3, unit: cfg().unit } },
+    });
     cur[date] = list().findIndex(x => x.id === id);
     over = false;
     render(true);
