@@ -1,5 +1,5 @@
-// The app's only way in. It passes on sign-ins, a person's own entries and their crew's scores,
-// and nothing else, so the project's API key stays here instead of in a public page.
+// The app's only way in. It passes on sign-ins, a person's own entries and meal photos, and
+// their crew's scores, and nothing else, so the project's API key stays here instead of in a public page.
 // Who may see what is decided by the sign-in token and the rules in the database, not here.
 const BASE = Deno.env.get('SUPABASE_URL')!;
 const KEY: string =
@@ -36,6 +36,12 @@ function target(method: string, path: string, query: URLSearchParams): string | 
       return '/rest/v1/rpc/prep_save';
     case 'POST /rest/v1/rpc/prep_board':
       return '/rest/v1/rpc/prep_board';
+    case 'POST /rest/v1/rpc/prep_photo':
+      return '/rest/v1/rpc/prep_photo';
+    case 'POST /rest/v1/rpc/prep_photo_save':
+      return '/rest/v1/rpc/prep_photo_save';
+    case 'POST /rest/v1/rpc/prep_photo_drop':
+      return '/rest/v1/rpc/prep_photo_drop';
     default:
       return null;
   }

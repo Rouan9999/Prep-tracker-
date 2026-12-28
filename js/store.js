@@ -79,6 +79,7 @@ const keepCache = () => writeLocal(CACHE_KEY, { owner, server, board });
 export const signedIn = () => !!readLocal(AUTH_KEY);
 export const isLoaded = () => loaded;
 export const scores = () => board;
+export const account = () => owner;
 export const unsaved = () => Object.keys(pending).length + Object.keys(flying).length;
 export const email = () => readLocal(AUTH_KEY)?.user?.email || '';
 
@@ -159,6 +160,10 @@ export async function loadScores() {
   keepCache();
   onScores();
 }
+
+// Photos are too big to travel with the entries, so each has its own request. Resolves to {data, error, status}.
+export const photoCall = async (name, args) =>
+  signedIn() ? client.rpc(name, args) : { data: null, error: { message: 'Signed out' }, status: 401 };
 
 async function fetchAll() {
   const next = empty();

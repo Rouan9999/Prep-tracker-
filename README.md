@@ -5,20 +5,22 @@ Two people can race each other on daily scores without seeing each other's entri
 Plain HTML, CSS and JavaScript with no build step, served by GitHub Pages. Entries live in Supabase.
 
 No personal data belongs in this repository. Entries, targets and the training plan are all in the
-database, which only gives signed-in people their own entries and their crew's scores.
+database, which only gives signed-in people their own entries and photos and their crew's scores.
 
 | Path | What it is |
 | --- | --- |
 | `js/app.js` | The screens |
 | `js/body.js` | The 3D body: which muscles an exercise trains (read from its name) and lighting them up |
 | `js/coach.js` | Check-ins with an outside coach: writes the week to paste into a chat, reads the plan that comes back. Shown when `settings/app.coach` holds the coach's name |
+| `js/food.js` | The food log: a day's meals, its total, and saved meals |
+| `js/photos.js` | Photos of meals: shrinks them, keeps them on the phone, sends and fetches them |
 | `js/store.js` | Sign-in, saving, offline copies |
 | `js/config.js` | The address the app talks to |
 | `css/app.css` | The look. One block of colors per theme at the top |
 | `img/` | The mountains: one picture for the shape, one for the light, colored by the theme. The body works the same way, plus a map of its muscles |
 | `sw.js` | Keeps the app on the phone so it opens without a signal |
-| `supabase/migrations/` | The entries and their access rules, then the scores: `prep_private.parts` is how a day is judged |
-| `supabase/functions/prep/` | The only way in: passes on sign-ins, a person's own entries and their crew's scores |
+| `supabase/migrations/` | The entries and their access rules, the scores (`prep_private.parts` is how a day is judged), then meal photos |
+| `supabase/functions/prep/` | The only way in: passes on sign-ins, a person's own entries and photos, and their crew's scores |
 
 ## Changing the app
 
