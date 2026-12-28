@@ -11,6 +11,7 @@ database, which only gives signed-in people their own entries and their crew's s
 | --- | --- |
 | `js/app.js` | The screens |
 | `js/body.js` | The 3D body: which muscles an exercise trains (read from its name) and lighting them up |
+| `js/coach.js` | Check-ins with an outside coach: writes the week to paste into a chat, reads the plan that comes back. Shown when `settings/app.coach` holds the coach's name |
 | `js/store.js` | Sign-in, saving, offline copies |
 | `js/config.js` | The address the app talks to |
 | `css/app.css` | The look. One block of colors per theme at the top |

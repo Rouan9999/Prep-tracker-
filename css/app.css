@@ -2623,3 +2623,169 @@ button.shout {
 .out #fade {
   display: none;
 }
+
+/* cardio: a treadmill that tilts with the incline, with the calories standing on it */
+.kinds {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+.kinds button {
+  flex: 1 1 auto;
+  padding-inline: 10px;
+  font-size: 15px;
+}
+.mill {
+  margin: 14px 0 22px;
+}
+.mill svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.mill .cast {
+  fill: oklch(var(--l) / 0.35);
+}
+#tilt {
+  transform-origin: 44px 124px;
+  transition: transform 0.35s ease-out;
+}
+#cal {
+  font-size: 84px;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  fill: var(--ink);
+}
+#belt-run {
+  animation: belt 1s linear infinite;
+}
+@keyframes belt {
+  from {
+    stroke-dashoffset: -26;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #tilt {
+    transition: none;
+  }
+  #belt-run {
+    animation: none;
+  }
+}
+.dials {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 26px;
+  text-align: center;
+}
+.dials input {
+  width: 100%;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: center;
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  caret-color: var(--mark);
+}
+.dials input:focus-visible {
+  outline: 0;
+}
+.dials label {
+  display: block;
+  font-size: 15px;
+  color: var(--mute);
+}
+.dials span {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.dials button {
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  padding: 0;
+  font-size: 24px;
+  font-weight: 500;
+}
+
+/* the weekly check-in, in three steps */
+.ways {
+  list-style: none;
+  counter-reset: way;
+  margin: 20px 0 0;
+  padding: 0;
+}
+.ways > li {
+  position: relative;
+  counter-increment: way;
+  padding: 0 0 30px 52px;
+}
+.ways > li::before {
+  content: counter(way);
+  position: absolute;
+  left: 0;
+  top: -3px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  background: var(--face);
+  box-shadow: var(--s1);
+}
+.ways h3 {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.ways p {
+  margin: 4px 0 14px;
+}
+.ways textarea[hidden] {
+  display: none;
+}
+.ways #out {
+  margin-top: 12px;
+}
+a.big {
+  display: grid;
+  place-items: center;
+  background: var(--face);
+  box-shadow: var(--s1);
+  text-decoration: none;
+  color: inherit;
+}
+#says ul {
+  margin: 14px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+#says li {
+  padding: 7px 0 7px 18px;
+  position: relative;
+  font-weight: 600;
+}
+#says li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 15px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mark);
+}
+#says .wrong {
+  margin: 14px 0 0;
+  font-weight: 600;
+}

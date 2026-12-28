@@ -1,4 +1,5 @@
 // The screens. Views are plain HTML strings, redrawn after every change except while a field is being typed in.
+import { asPlan, brief, read } from './coach.js';
 import { drawFigures, facing, lit, litGroups, volume } from './body.js';
 import {
   doc,
@@ -94,7 +95,12 @@ const goalOn = d => {
       .pop();
   return k ? m[k] : cfg().stepGoal;
 };
-const plan = () => merge({ week: {}, workouts: {} }, doc('plan', 'current'));
+const plan = () => {
+  const p = merge({ week: {}, workouts: {} }, doc('plan', 'current'));
+  /* one that was taken out is left behind as null */
+  for (const k in p.workouts) if (!p.workouts[k]) delete p.workouts[k];
+  return p;
+};
 const day = d => doc('days', d),
   log = d => doc('logs', d);
 const keyFor = d => pick[d] || log(d).workout || plan().week[dow(d)] || '';
@@ -239,6 +245,7 @@ const goalW = () => cfg().goalWeight,
       b = avg(add(d, -7));
     return a && b && weights().some(x => x.d <= add(d, -7)) ? a - b : null;
   };
+const cap = t => t && t[0].toUpperCase() + t.slice(1);
 const one = n => (+n).toFixed(1).replace(/\.0$/, '');
 const out = () => {
   const c = cfg(),
@@ -503,7 +510,7 @@ ${vWater()}
     .join(
       '',
     )}</div>${k?.goal && (k.left || k.avg >= k.goal) ? `<p class="mute" style="margin-top:14px">${k.left ? (k.need ? `${N(k.need)} ${k.left === 1 ? 'on Sunday' : 'a day through Sunday'} ${k.avg >= k.goal ? 'keeps you at' : 'gets you to'} ${N(k.goal)}` : 'This week’s goal is already covered') : 'Goal hit this week'}</p>` : ''}</section>
-<section><button class="bare line" data-a="sheet" data-v="cardio"><span><b style="font-size:23px;font-weight:800;letter-spacing:-.02em">Cardio</b><br><span class="mute">${v.cardio?.done ? [has(v.cardio.min) ? v.cardio.min + ' min' : '', v.cardio.type].filter(Boolean).map(esc).join(', ') + ' today' : `${cd} of ${esc(cn)} this week`}</span></span><span class="balls" role="img" aria-label="${cd} of ${esc(cn)} sessions this week">${Array.from({ length: Math.max(cn, cd) }, (_, i) => `<i class="${i < cd ? 'y' : ''}"></i>`).join('')}</span></button></section>
+<section><button class="bare line" data-a="sheet" data-v="cardio"><span><b style="font-size:23px;font-weight:800;letter-spacing:-.02em">Cardio</b><br><span class="mute">${v.cardio?.done ? cap(esc(cardioSays(date))) || 'Done' : `${cd} of ${esc(cn)} this week`}</span></span><span class="balls" role="img" aria-label="${cd} of ${esc(cn)} sessions this week">${Array.from({ length: Math.max(cn, cd) }, (_, i) => `<i class="${i < cd ? 'y' : ''}"></i>`).join('')}</span></button></section>
 <section><h2>Supplements</h2>${
     c.supps.length
       ? `<div class="pills">${c.supps
@@ -767,6 +774,84 @@ function vSetup() {
 <div class="card"><div class="row"><div><h2>Account</h2><p class="mute sm" style="overflow-wrap:anywhere">${esc(email())}</p></div><button data-a="signout" style="flex:none">Sign out</button></div></div>`;
 }
 
+/* ---- cardio: what a treadmill session burns ---- */
+const TREADMILL = ['Incline walk', 'Run'];
+const CARDIO = [...TREADMILL, 'Bike', 'Stairs'];
+/* the weight a day is worked out with: that morning's, or the closest weigh-in before it */
+const weighed = d => {
+  const all = weights();
+  return (all.filter(x => x.d <= d).pop() || all[0])?.w;
+};
+/* All the energy used, in calories. Walking is the LCDA graded walking equation (Looney 2019), which takes meters a
+   second and percent grade and gives watts per kg. Running is the ACSM equation, meters a minute to oxygen per kg. */
+const burn = (c, lb) => {
+  if (!TREADMILL.includes(c?.type) || !(c.min > 0 && c.mph > 0 && lb > 0)) return null;
+  const kg = lb * 0.45359237,
+    g = c.incline || 0;
+  if (c.type === 'Run' || c.mph >= 5) {
+    const v = c.mph * 26.8224;
+    return ((0.2 * v + (0.9 * v * g) / 100 + 3.5) * kg * c.min) / 200;
+  }
+  const v = c.mph * 0.44704,
+    w = 1.44 + 1.94 * v ** 0.43 + 0.24 * v ** 4 + 0.34 * v * g * (1 - 1.05 ** (1 - 1.1 ** (g + 32)));
+  return (w * kg * c.min * 60) / 4184;
+};
+const about = n => N(Math.round(n / 5) * 5);
+const burned = d => (day(d).cardio?.done ? burn(day(d).cardio, weighed(d)) : null);
+const cardioSays = d => {
+  const c = day(d).cardio || {},
+    n = burned(d);
+  return [
+    [has(c.min) ? `${c.min} min` : '', (c.type || '').toLowerCase()].filter(Boolean).join(' '),
+    n ? `about ${about(n)} cal` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+};
+/* the deck tilts with the incline and the belt runs at the speed. The calories stand on it */
+const tilt = c => -Math.min(14, Math.atan((c.incline || 0) / 100) * 69).toFixed(2);
+const pace = c => (c.mph > 0 ? (2.6 / c.mph).toFixed(2) : 0);
+const treadmill = c => {
+  const n = burn(c, weighed(date));
+  return `<div class="mill"><svg viewBox="0 -44 340 190" aria-hidden="true"><defs>
+<linearGradient id="deck" x2="0" y2="1"><stop stop-color="var(--go1)"/><stop offset=".35" stop-color="var(--go)"/><stop offset="1" stop-color="var(--go2)"/></linearGradient>
+<linearGradient id="post"><stop stop-color="var(--go1)"/><stop offset=".5" stop-color="var(--go)"/><stop offset="1" stop-color="var(--go2)"/></linearGradient>
+<linearGradient id="belt" x2="0" y2="1"><stop stop-color="var(--mark1)"/><stop offset="1" stop-color="var(--mark2)"/></linearGradient>
+<filter id="floor" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="6"/></filter></defs>
+<ellipse cx="172" cy="137" rx="142" ry="7" class="cast" filter="url(#floor)"/>
+<rect x="262" y="96" width="10" height="42" rx="5" fill="url(#post)"/>
+<g id="tilt" style="transform:rotate(${tilt(c)}deg)"><path d="M284 112L300 10" stroke="var(--go2)" stroke-width="11" stroke-linecap="round"/><path d="M282 112L298 10" stroke="url(#post)" stroke-width="7" stroke-linecap="round"/><path d="M296 22H250Q242 22 240 30" fill="none" stroke="url(#deck)" stroke-width="7" stroke-linecap="round"/><rect x="286" y="-10" width="17" height="32" rx="6" fill="url(#deck)" transform="rotate(9 294 6)"/>
+<rect x="32" y="108" width="268" height="22" rx="11" fill="url(#deck)"/><path d="M246 118Q250 94 274 94H288Q304 94 304 112V118Q304 130 292 130H246Z" fill="url(#deck)"/><rect x="38" y="103" width="214" height="9" rx="4.500" fill="url(#belt)"/><path id="belt-run" d="M44 107.500H248" stroke="#fff" stroke-opacity=".5" stroke-width="3" stroke-dasharray="10 16" stroke-linecap="round" style="animation-duration:${pace(c)}s"/><path d="M46 124H236" stroke="#fff" stroke-opacity=".35" stroke-width="1.500" stroke-linecap="round"/>
+<text id="cal" x="142" y="92" text-anchor="middle">${n ? about(n) : '–'}</text></g></svg><p id="cal-say" class="mute ctr">${calSay(n)}</p></div>`;
+};
+const calSay = n =>
+  !weighed(date)
+    ? 'Log your weight and this turns into calories'
+    : n
+      ? `calories at ${one(weighed(date))} lb, hands off the rails`
+      : 'Put in your time, incline and speed';
+/* what the sheet opens with: this day's session, or the last one like it */
+const cardioDone = () => {
+  const { min, type, mph, incline } = cdraft;
+  return TREADMILL.includes(type) ? { min, type, mph, incline } : { min, type };
+};
+const lastCardio = type => {
+  const d = ids('days')
+    .filter(d => d <= date && day(d).cardio?.done && (!type || day(d).cardio.type === type))
+    .pop();
+  return d ? day(d).cardio : {};
+};
+const startCardio = (v, type) => {
+  const c = cfg().cardio || {},
+    l = lastCardio(type);
+  return {
+    min: v.min ?? l.min ?? c.min ?? 30,
+    type,
+    incline: v.incline ?? l.incline ?? c.incline ?? 3,
+    mph: v.mph ?? l.mph ?? (type === 'Run' ? 6 : (c.mph ?? 3)),
+  };
+};
+
 /* ---- logging sheets: opened from Today or the + button, fields save as they are typed ---- */
 let sheet = '',
   cdraft = null;
@@ -819,14 +904,19 @@ const SHEETS = {
     ];
   },
   cardio() {
-    const v = day(date).cardio || {},
-      c = cfg().cardio || {};
-    cdraft ??= { min: v.min ?? c.min ?? 30, type: v.type || '' };
-    const T = ['Incline walk', 'Bike', 'Stairs', 'Run'];
-    if (cdraft.type && !T.includes(cdraft.type)) T.push(cdraft.type);
+    const v = day(date).cardio || {};
+    cdraft ??= startCardio(v, v.type ?? lastCardio().type ?? cfg().cardio?.type ?? 'Incline walk');
+    const c = cdraft,
+      T = !c.type || CARDIO.includes(c.type) ? CARDIO : [...CARDIO, c.type],
+      dial = (id, val, lab, mode) =>
+        `<div><input id="${id}" inputmode="${mode}" autocomplete="off" data-f="${id}" value="${esc(val)}" placeholder="0"><label for="${id}">${lab}</label><span><button data-a="nudge" data-v="-1" data-k="${id}" aria-label="Less ${lab}">−</button><button data-a="nudge" data-v="1" data-k="${id}" aria-label="More ${lab}">+</button></span></div>`;
     return [
       'Cardio',
-      `<div style="margin-block:22px 24px">${stp('cmin', 'cmin', cdraft.min, 'minutes', 'numeric')}</div><div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:24px">${T.map(t => `<button style="flex:1 1 auto;padding-inline:12px;font-size:15px" class="${cdraft.type === t ? 'on' : ''}" aria-pressed="${cdraft.type === t}" data-a="ctype" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div><button class="go big" data-a="cardio">Save cardio</button>${v.done ? '<button class="plain" style="width:100%;margin-top:8px" data-a="nocardio">Remove</button>' : ''}`,
+      `<div class="kinds">${T.map(t => `<button class="${c.type === t ? 'on' : ''}" aria-pressed="${c.type === t}" data-a="ctype" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div>${
+        TREADMILL.includes(c.type)
+          ? `${treadmill(c)}<div class="dials">${dial('cmin', c.min, 'minutes', 'numeric')}${dial('cinc', c.incline, '% incline', 'decimal')}${dial('cmph', c.mph, 'mph', 'decimal')}</div>`
+          : `<div style="margin-block:22px 24px">${stp('cmin', 'cmin', c.min, 'minutes', 'numeric')}</div>`
+      }<button class="go big" data-a="cardio">Save cardio</button>${v.done ? '<button class="plain" style="width:100%;margin-top:8px" data-a="nocardio">Remove</button>' : ''}`,
     ];
   },
   note() {
@@ -882,10 +972,124 @@ SHEETS.meals = () => {
     `<p class="mute">${athome(today()) ? 'For when you’re back to cooking for yourself. ' : ''}Adds up to about ${N(Math.round((sum('p') * 4 + sum('c') * 4 + sum('f') * 9) / 50) * 50)} calories and ${N(sum('p'))} g protein.</p><div class="eat">${ms.map(x => `<div><b>${esc(x.name)}</b><p>${esc(x.what)}</p><small>${esc(x.p)} g protein, ${esc(x.c)} g carbs, ${esc(x.f)} g fat</small></div>`).join('')}</div>`,
   ];
 };
+/* ---- the weekly check-in with an outside coach: settings/app.coach is its name ---- */
+const DAYS_BACK = 14;
+const nowPlan = () => {
+  const c = cfg();
+  return {
+    macros: c.macros,
+    steps: goalOn(today()),
+    cardio: { perWeek: c.cardio?.perWeek ?? 3, min: c.cardio?.min },
+    water: waterGoal(),
+    ...plan(),
+  };
+};
+const setsSaid = e =>
+  setsOf(e)
+    .map(s => (has(s.w) ? `${s.w}${e.unit || cfg().unit} x ${s.r}` : `${s.r} reps`))
+    .join(', ');
+const checkIn = () => {
+  const t = today(),
+    c = cfg(),
+    span = Array.from({ length: DAYS_BACK }, (_, i) => add(t, i - DAYS_BACK + 1)),
+    mean = (ds, f) => {
+      const a = ds.map(f).filter(x => has(x) && x > 0);
+      return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+    },
+    say = d => {
+      const v = day(d),
+        l = log(d),
+        w = wk(plan().week[dow(d)]),
+        m = v.food || {};
+      return `${fmt(d, { weekday: 'short', month: 'short', day: 'numeric' })}: ${
+        [
+          has(v.weight) && `${one(v.weight)} lb`,
+          has(m.kcal) &&
+            `${N(m.kcal)} cal (${FOOD.slice(1)
+              .map(([k, n]) => `${m[k] ?? '?'} ${n.toLowerCase()}`)
+              .join(', ')})`,
+          has(v.steps) && `${N(v.steps)} steps`,
+          v.cardio?.done &&
+            `cardio: ${[cardioSays(d), v.cardio.mph ? `${v.cardio.incline || 0}% at ${v.cardio.mph} mph` : ''].filter(Boolean).join(', ') || 'done'}`,
+          drunk(d) && `${N(drunk(d))} oz water`,
+          l.done
+            ? `${l.title || 'workout'} done${l.rating ? `, felt ${l.rating}/10` : ''}`
+            : w && d < t && `${w.title} ${logged(l) ? 'partly done' : 'missed'}`,
+          v.note && `note: ${v.note}`,
+          l.note && `workout note: ${l.note}`,
+        ]
+          .filter(Boolean)
+          .join(' | ') || 'nothing logged'
+      }`;
+    },
+    week = (name, ds) => {
+      const x = [
+        [mean(ds, d => day(d).weight), v => `${v.toFixed(1)} lb`],
+        [mean(ds, d => day(d).food?.kcal), v => `${N(Math.round(v))} cal`],
+        [mean(ds, d => day(d).food?.p), v => `${Math.round(v)} g protein`],
+        [mean(ds, d => day(d).steps), v => `${N(Math.round(v))} steps`],
+      ].filter(([v]) => v);
+      return `${name}: ${x.length ? `${x.map(([v, f]) => f(v)).join(', ')}, ${ds.filter(d => day(d).cardio?.done).length} cardio, ${ds.filter(d => log(d).done).length} workouts` : 'nothing logged'}`;
+    },
+    seen = {};
+  for (const d of ids('logs').reverse()) if (log(d).done || logged(log(d))) seen[log(d).title || 'Workout'] ??= d;
+  return brief({
+    about: c.about,
+    show:
+      c.show && c.show >= t
+        ? `My show is on ${fmt(c.show, { month: 'long', day: 'numeric', year: 'numeric' })}, ${gap(t, c.show)} days from today, ${fmt(t, { month: 'long', day: 'numeric' })}.`
+        : '',
+    days: DAYS_BACK,
+    averages: `${week('Last 7 days', span.slice(7))}\n${week('The 7 before', span.slice(0, 7))}`,
+    log: span.map(say).join('\n'),
+    lifts: Object.entries(seen)
+      .slice(0, 8)
+      .map(
+        ([n, d]) =>
+          `${n}, ${fmt(d)}: ${Object.values(log(d).ex || {})
+            .sort((a, b) => (a.o ?? 99) - (b.o ?? 99))
+            .filter(e => setsOf(e).length)
+            .map(e => `${e.name} ${setsSaid(e)}`)
+            .join('; ')}`,
+      )
+      .join('\n'),
+    plan: asPlan(nowPlan()),
+  });
+};
+let answer = null; // what the pasted reply would change
+SHEETS.coach = () => {
+  const who = esc(cfg().coach);
+  return [
+    'Weekly check-in',
+    `<ol class="ways"><li><h3>Copy your week</h3><p class="mute">Your weight, food, steps, cardio, lifts and plan, ready to paste</p><button class="go big" data-a="copy">Copy my week</button><textarea id="out" rows="4" readonly hidden aria-label="Your week"></textarea></li>
+<li><h3>Send it to ${who}</h3><p class="mute">Paste it in a chat and add front, side and back photos</p><a class="big" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ${who}</a></li>
+<li><h3>Load what it changes</h3><p class="mute">Copy the code block from its answer and paste it here</p><textarea id="reply" rows="3" data-f="reply" placeholder="Paste it here" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><div id="says">${says()}</div></li></ol>
+<label for="about" style="display:block;margin:34px 0 10px"><b>What ${who} should know about you</b><br><span class="mute sm">Age, height, division, injuries, budget, foods you hate. It goes with every check-in.</span></label><textarea id="about" rows="5" data-f="about">${esc(cfg().about)}</textarea>`,
+  ];
+};
+const says = () =>
+  !answer
+    ? ''
+    : answer.wrong
+      ? `<p class="wrong" role="alert">${esc(answer.wrong)}</p>`
+      : `<ul>${answer.says.map(x => `<li>${esc(x)}</li>`).join('')}</ul><button class="go big" data-a="load">Load these changes</button>`;
+const stepPatch = v => {
+  const k = Object.keys(cfg().stepGoals || {})
+    .sort()
+    .filter(x => x <= today())
+    .pop();
+  return k ? { stepGoals: { [k]: v } } : { stepGoal: v };
+};
+const loadAnswer = () => {
+  const { steps, water, ...rest } = answer.settings,
+    s = { ...rest, ...(steps ? stepPatch(steps) : {}), ...(water ? { waterGoal: water } : {}) };
+  if (Object.keys(s).length) save('settings/app', s);
+  if (Object.keys(answer.plan).length) save('plan/current', answer.plan);
+};
 const drawSheet = focus => {
   const [t, h] = SHEETS[sheet]();
   $('#sheet').innerHTML =
-    `<div class="sh ${sheet === 'add' || sheet === 'day' ? 'low' : ''}" role="dialog" aria-modal="true" aria-label="${t}"><div class="row"><h2>${t}${date === today() || ['workout', 'day', 'meals', 'why'].includes(sheet) ? '' : ', ' + fmt(date)}</h2><button class="plain" data-a="close">Close</button></div>${h}</div>`;
+    `<div class="sh ${sheet === 'add' || sheet === 'day' ? 'low' : ''}" role="dialog" aria-modal="true" aria-label="${t}"><div class="row"><h2>${t}${date === today() || ['workout', 'day', 'meals', 'why', 'coach'].includes(sheet) ? '' : ', ' + fmt(date)}</h2><button class="plain" data-a="close">Close</button></div>${h}</div>`;
   $('#sheet').hidden = false;
   drawFigures($('#sheet'));
   for (const e of [app, $('#dock')]) e.inert = true;
@@ -900,6 +1104,7 @@ const closeSheet = () => {
   const s = sheet;
   sheet = '';
   cdraft = null;
+  answer = null;
   $('#sheet').hidden = true;
   $('#sheet').innerHTML = '';
   for (const e of [app, $('#dock')]) e.inert = false;
@@ -1271,7 +1476,8 @@ ${athome(t) ? `<p class="mute" style="margin-top:22px">These are your numbers wh
 ${mealsOn(t, f).length ? '<button class="big" style="margin-top:24px;height:54px;font-size:17px" data-a="sheet" data-v="meals">See a full day of meals</button>' : ''}</section>`
     : ''
 }
-<p class="mute ctr" style="margin-top:44px">Food targets are in settings. Your coach changes the exercises.</p></div>`;
+${c.coach ? `<section><h2>Weekly check-in</h2><p class="mute">Send your week to ${esc(c.coach)}, then load whatever it changes</p><button class="go big" style="margin-top:18px" data-a="sheet" data-v="coach">Check in</button></section>` : ''}
+<p class="mute ctr" style="margin-top:44px">Food targets are in settings. ${c.coach ? 'Exercises change through your check-in.' : 'Your coach changes the exercises.'}</p></div>`;
 }
 
 /* ---- weight graph: solid average up to the last weigh-in, dashed path from there to stage weight ---- */
@@ -1591,11 +1797,25 @@ shell.addEventListener('input', ev => {
       put({ water: v });
       delete sips[date];
     }
-  } else if (f === 'cmin') {
-    v = num(t.value, 1);
-    if (!bad(Number.isNaN(v) || v > 600) && cdraft) cdraft.min = v;
+  } else if (['cmin', 'cinc', 'cmph'].includes(f)) {
+    v = num(t.value, f === 'cmin');
+    const [k, most] = { cmin: ['min', 600], cinc: ['incline', 40], cmph: ['mph', 15] }[f];
+    if (!bad(Number.isNaN(v) || v > most) && cdraft) {
+      cdraft[k] = v;
+      if ($('#cal')) {
+        const n = burn(cdraft, weighed(date));
+        $('#cal').textContent = n ? about(n) : '–';
+        $('#cal-say').textContent = calSay(n);
+        $('#tilt').style.transform = `rotate(${tilt(cdraft)}deg)`;
+        $('#belt-run').style.animationDuration = pace(cdraft) + 's';
+      }
+    }
   } else if (f === 'note') put({ note: t.value });
-  else if (f === 'goals' || f === 'lines')
+  else if (f === 'about') save('settings/app', { about: t.value });
+  else if (f === 'reply') {
+    answer = t.value.trim() ? read(t.value, nowPlan()) : null;
+    $('#says').innerHTML = says();
+  } else if (f === 'goals' || f === 'lines')
     save('plan/why', {
       [f]: t.value
         .split('\n')
@@ -1666,14 +1886,7 @@ shell.addEventListener('change', ev => {
         ),
       ];
     else if (c === 'show') v = v || null;
-    const ks = Object.keys(cfg().stepGoals || {})
-      .sort()
-      .filter(x => x <= today())
-      .pop();
-    save(
-      'settings/app',
-      c === 'stepGoal' && ks ? { stepGoals: { [ks]: v } } : c.split('.').reduceRight((x, k) => ({ [k]: x }), v),
-    );
+    save('settings/app', c === 'stepGoal' ? stepPatch(v) : c.split('.').reduceRight((x, k) => ({ [k]: x }), v));
     stale = true;
   }
 });
@@ -1747,26 +1960,54 @@ document.addEventListener('click', ev => {
     return;
   }
   if (a === 'ctype') {
-    cdraft.type = cdraft.type === v ? '' : v;
+    const type = cdraft.type === v ? '' : v,
+      s = day(date).cardio || {};
+    cdraft = { ...startCardio(s.type === type ? s : {}, type), min: cdraft.min };
     drawSheet();
     return;
   }
   if (a === 'nudge') {
     const n = $('#' + b.dataset.k),
-      w = b.dataset.k === 'weight',
+      k = b.dataset.k,
+      by = { weight: 0.1, cmph: 0.1, cinc: 0.5, water: CUP }[k] || 5,
       cur = num(n.value),
-      x = has(cur) && !Number.isNaN(cur) ? cur : num(n.placeholder) || (w ? 150 : 0);
-    n.value = w ? +(x + v * 0.1).toFixed(1) : Math.max(0, x + v * (b.dataset.k === 'water' ? CUP : 5));
+      x = has(cur) && !Number.isNaN(cur) ? cur : num(n.placeholder) || (k === 'weight' ? 150 : 0);
+    n.value = Math.max(0, +(x + v * by).toFixed(1));
     n.dispatchEvent(new Event('input', { bubbles: true }));
     return;
   }
   if (a === 'cardio') {
-    save('days/' + date, { date, cardio: { done: true, min: cdraft.min, type: cdraft.type } });
+    save('days/' + date, { date, cardio: { done: true, mph: null, incline: null, ...cardioDone() } });
     closeSheet();
     return;
   }
+  if (a === 'copy') {
+    const t = checkIn(),
+      shown = $('#out');
+    navigator.clipboard.writeText(t).then(
+      () => (b.textContent = 'Copied'),
+      () => {
+        /* no clipboard here: show it, selected, to copy by hand */
+        shown.hidden = false;
+        shown.value = t;
+        shown.focus();
+        shown.select();
+        b.textContent = 'Now copy the text below';
+      },
+    );
+    return;
+  }
+  if (a === 'load') {
+    loadAnswer();
+    closeSheet();
+    render(true);
+    app.scrollTop = 0;
+    say('Your plan is updated');
+    setTimeout(() => say(''), 2500);
+    return;
+  }
   if (a === 'nocardio') {
-    save('days/' + date, { date, cardio: { done: false, min: null, type: null } });
+    save('days/' + date, { date, cardio: { done: false, min: null, type: null, mph: null, incline: null } });
     closeSheet();
     return;
   }
