@@ -1498,6 +1498,13 @@ button.bare {
   background: var(--key);
   box-shadow: var(--s0);
 }
+.balls.many {
+  gap: 7px;
+}
+.balls.many i {
+  width: 21px;
+  height: 21px;
+}
 .balls .y {
   background: radial-gradient(circle at 34% 28%, #fff 4%, var(--ok1) 18%, var(--ok) 52%, var(--ok2));
   box-shadow: 0 5px 9px -1px oklch(var(--l) / calc(0.32 * var(--la)));

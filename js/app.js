@@ -327,7 +327,12 @@ const cta = () => {
     : l.skipped
       ? ['rest', w?.title, 'Skipped', 'Open']
       : w
-        ? ['go', w.title, `${ex.length} exercises, ${sets} sets`, logged(l) ? 'Continue' : 'Start']
+        ? [
+            'go',
+            w.title,
+            ex.length ? `${ex.length} exercises, ${sets} sets` : 'Add exercises as you go',
+            logged(l) ? 'Continue' : 'Start',
+          ]
         : [
             'rest',
             'Rest day',
@@ -510,7 +515,7 @@ ${vWater()}
     .join(
       '',
     )}</div>${k?.goal && (k.left || k.avg >= k.goal) ? `<p class="mute" style="margin-top:14px">${k.left ? (k.need ? `${N(k.need)} ${k.left === 1 ? 'on Sunday' : 'a day through Sunday'} ${k.avg >= k.goal ? 'keeps you at' : 'gets you to'} ${N(k.goal)}` : 'This week’s goal is already covered') : 'Goal hit this week'}</p>` : ''}</section>
-<section><button class="bare line" data-a="sheet" data-v="cardio"><span><b style="font-size:23px;font-weight:800;letter-spacing:-.02em">Cardio</b><br><span class="mute">${v.cardio?.done ? cap(esc(cardioSays(date))) || 'Done' : `${cd} of ${esc(cn)} this week`}</span></span><span class="balls" role="img" aria-label="${cd} of ${esc(cn)} sessions this week">${Array.from({ length: Math.max(cn, cd) }, (_, i) => `<i class="${i < cd ? 'y' : ''}"></i>`).join('')}</span></button></section>
+<section><button class="bare line" data-a="sheet" data-v="cardio"><span><b style="font-size:23px;font-weight:800;letter-spacing:-.02em">Cardio</b><br><span class="mute">${v.cardio?.done ? cap(esc(cardioSays(date))) || 'Done' : `${cd} of ${esc(cn)} this week`}</span></span><span class="balls ${Math.max(cn, cd) > 4 ? 'many' : ''}" role="img" aria-label="${cd} of ${esc(cn)} sessions this week">${Array.from({ length: Math.max(cn, cd) }, (_, i) => `<i class="${i < cd ? 'y' : ''}"></i>`).join('')}</span></button></section>
 <section><h2>Supplements</h2>${
     c.supps.length
       ? `<div class="pills">${c.supps
@@ -845,7 +850,8 @@ const startCardio = (v, type) => {
   const c = cfg().cardio || {},
     l = lastCardio(type);
   return {
-    min: v.min ?? l.min ?? c.min ?? 30,
+    /* rest days can have a longer session */
+    min: v.min ?? (c.restMin && kind(date) === 'rest' ? c.restMin : (!c.restMin && l.min) || c.min || 30),
     type,
     incline: v.incline ?? l.incline ?? c.incline ?? 3,
     mph: v.mph ?? l.mph ?? (type === 'Run' ? 6 : (c.mph ?? 3)),
@@ -943,7 +949,7 @@ SHEETS.workout = () => {
   const x = wk(arg);
   return [
     esc(x.title),
-    `${body(lit(x.ex || []), 'both', `Trains ${muscles(x.ex)}`, 'lay')}<p class="big-say ctr">${muscles(x.ex)}</p>${x.note ? `<p class="mute ctr" style="margin-top:6px">${esc(x.note)}</p>` : ''}<div class="moves">${planned(
+    `${body(lit(trains(x)), 'both', `Trains ${muscles(trains(x))}`, 'lay')}<p class="big-say ctr">${muscles(trains(x))}</p>${bare(x) ? '<p class="mute ctr" style="margin-top:6px">Its exercises get saved here the first time you do it</p>' : ''}${x.note ? `<p class="mute ctr" style="margin-top:6px">${esc(x.note)}</p>` : ''}<div class="moves">${planned(
       x,
     )
       .map(e => move(e))
@@ -955,7 +961,7 @@ SHEETS.day = () => {
   return [
     NAME[arg],
     `<div class="swap">${split()
-      .map(([k, x]) => [k, x.title, muscles(x.ex), body(lit(x.ex || []), facing(x.ex || []), '', 'mini')])
+      .map(([k, x]) => [k, x.title, muscles(trains(x)), body(lit(trains(x)), facing(trains(x)), '', 'mini')])
       .concat([['', 'Rest', 'Eat, sleep, grow', body({}, 'front', '', 'mini')]])
       .map(
         ([k, t, m, f]) =>
@@ -979,7 +985,7 @@ const nowPlan = () => {
   return {
     macros: c.macros,
     steps: goalOn(today()),
-    cardio: { perWeek: c.cardio?.perWeek ?? 3, min: c.cardio?.min },
+    cardio: { perWeek: c.cardio?.perWeek ?? 3, min: c.cardio?.min, restMin: c.cardio?.restMin },
     water: waterGoal(),
     ...plan(),
   };
@@ -1170,6 +1176,19 @@ const body = (m, view, label, cls = '') =>
 const split = () => Object.entries(plan().workouts).sort((a, b) => (a[1].order || 0) - (b[1].order || 0));
 const planned = w =>
   (w?.ex || []).map(e => ({ ...e, n: (e.sets || []).length || 1, x: {}, last: lastOf(e.name, date) }));
+/* a workout can start as only a title. Until its exercises are in, it shows what a day by that name usually trains */
+const USUAL = [
+  [/push/i, 'bench press,shoulder press,lateral raise,tricep pushdown'],
+  [/pull|back/i, 'lat pulldown,row,rear delt fly,curl'],
+  [/upper/i, 'bench press,row,lat pulldown,shoulder press,curl,tricep pushdown'],
+  [/leg|lower|quad|ham|glute/i, 'squat,leg extension,leg curl,calf raise'],
+  [/chest/i, 'bench press'],
+  [/shoulder|delt/i, 'shoulder press,lateral raise'],
+  [/arm/i, 'curl,tricep pushdown'],
+];
+const bare = w => !!w && !w.ex?.length;
+const trains = w =>
+  bare(w) ? (USUAL.find(([r]) => r.test(w.title))?.[1] || '').split(',').map(name => ({ name, sets: [''] })) : w.ex;
 /* "Chest, triceps, shoulders", the most sets first */
 const muscles = (ex, most = 4) => {
   const v = volume(ex || [], e => (e.sets || []).length || 1),
@@ -1208,7 +1227,7 @@ const rail = (t, a, skip) =>
     .filter(([k]) => k !== skip)
     .map(
       ([k, x]) =>
-        `<button class="bare" ${a(esc(k))}>${body(lit(x.ex || []), facing(x.ex || []), '', 'bust')}<b>${esc(x.title)}</b><small>${tally(planned(x))}</small></button>`,
+        `<button class="bare" ${a(esc(k))}>${body(lit(trains(x)), facing(trains(x)), '', 'bust')}<b>${esc(x.title)}</b><small>${bare(x) ? 'Exercises to come' : tally(planned(x))}</small></button>`,
     )
     .join('')}</div></section>`;
 const stage = ex =>
@@ -1231,12 +1250,14 @@ function vWorkout() {
     );
   if (l.done && !reopen[date])
     return `${top_(l.title || w?.title || 'Workout', sub)}${backTo()}${stage(xs)}<div class="ground"><section><p class="big-say">Done${l.rating ? `, rated ${l.rating} of 10` : ''}</p><p class="mute">${esc(l.note) || muscles(xs)}</p></section><div class="moves">${xs.map(e => move(e)).join('')}</div><button class="big" style="margin-top:26px" data-a="reopen">Edit workout</button></div>`;
+  if (!xs.length && w)
+    return `${top_(w.title, sub)}${backTo()}${stage(trains(w))}<div class="ground"><section><p class="big-say">${muscles(trains(w))}</p><p class="mute">Add each exercise as you get to it. When you finish, they’re saved as your ${esc(w.title)} day.</p></section><button class="go big" style="margin-top:26px" data-a="addex">Add your first exercise</button>${rail('Train something else today', swap, k)}</div>`;
   if (!xs.length) {
     const n = nk?.[1],
       when = nk && (gap(today(), nk[0]) === 1 ? 'tomorrow' : fmt(nk[0], { weekday: 'long' }));
-    return `${top_('Rest day', sub)}${backTo()}${n ? stage(n.ex || []) : ''}<div class="ground">${
+    return `${top_('Rest day', sub)}${backTo()}${n ? stage(trains(n)) : ''}<div class="ground">${
       n
-        ? `<section><p class="big-say">${esc(n.title)} ${when}</p><p class="mute">${muscles(n.ex)}</p></section><div class="moves">${planned(
+        ? `<section><p class="big-say">${esc(n.title)} ${when}</p><p class="mute">${muscles(trains(n))}</p></section><div class="moves">${planned(
             n,
           )
             .map(e => move(e))
@@ -1456,7 +1477,7 @@ function vPlan() {
 <div class="week">${track(days)}${days
     .map(
       ({ k, d, x }) =>
-        `<button class="bare ${x ? '' : 'off'} ${d === t ? 't' : ''}" style="height:${ROW[x ? 0 : 1]}px" data-a="sheet" data-v="day" data-k="${k}"><span><small>${NAME[k]}${d === t ? ', today' : ''}</small><b>${esc(x?.title || 'Rest')}</b>${x ? `<em>${muscles(x.ex, 3)}</em>` : ''}</span>${x ? body(lit(x.ex || []), facing(x.ex || []), '', 'mini') : ''}</button>`,
+        `<button class="bare ${x ? '' : 'off'} ${d === t ? 't' : ''}" style="height:${ROW[x ? 0 : 1]}px" data-a="sheet" data-v="day" data-k="${k}"><span><small>${NAME[k]}${d === t ? ', today' : ''}</small><b>${esc(x?.title || 'Rest')}</b>${x ? `<em>${muscles(trains(x), 3)}</em>` : ''}</span>${x ? body(lit(trains(x)), facing(trains(x)), '', 'mini') : ''}</button>`,
     )
     .join('')}</div>
 <div class="ground">${split().length ? rail('Look inside a workout', k => `data-a="sheet" data-v="workout" data-k="${k}"`) : ''}
@@ -2127,6 +2148,19 @@ document.addEventListener('click', ev => {
     reopen[date] = true;
     over = true;
   } else if (a === 'finish') {
+    const k = keyFor(date);
+    if (bare(wk(k))) {
+      const ex = list()
+        .filter(e => setsOf(e.x).length)
+        .map(e => ({
+          id: e.id,
+          name: e.name,
+          sets: setsOf(e.x).map(s => String(s.r)),
+          warm: '',
+          note: '',
+        }));
+      if (ex.length) save('plan/current', { workouts: { [k]: { ex } } });
+    }
     save(L, { ...base(), done: true, skipped: false });
     delete reopen[date];
     delete cur[date];

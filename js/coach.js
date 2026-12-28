@@ -40,7 +40,7 @@ export const asPlan = ({ macros = {}, steps, cardio, water, week = {}, workouts 
     training_day: day(macros.train),
     rest_day: day(macros.rest),
     steps,
-    cardio: cardio && drop({ sessions_a_week: cardio.perWeek, minutes: cardio.min }),
+    cardio: cardio && drop({ sessions_a_week: cardio.perWeek, minutes: cardio.min, rest_day_minutes: cardio.restMin }),
     water_oz: water,
     week: Object.keys(workouts).length ? Object.fromEntries(DAYS.map(d => [d, week[d] || ''])) : undefined,
     workouts: Object.keys(workouts).length
@@ -169,6 +169,15 @@ export function read(pasted, now) {
       10,
     ],
     [o.cardio?.minutes, n => ((settings.cardio ??= {}).min = n), 'Cardio length', now.cardio?.min, ' minutes', 5, 90],
+    [
+      o.cardio?.rest_day_minutes,
+      n => ((settings.cardio ??= {}).restMin = n),
+      'Rest day cardio',
+      now.cardio?.restMin,
+      ' minutes',
+      5,
+      90,
+    ],
   ]) {
     if (v === undefined) continue;
     const n = whole(v, least, most);
@@ -182,6 +191,8 @@ export function read(pasted, now) {
   for (const [raw, w] of Object.entries(o.workouts || {}).slice(0, 14)) {
     const k = slug(raw),
       ex = [];
+    if (Array.isArray(w?.exercises) && !w.exercises.length && now.workouts?.[k] && !now.workouts[k].ex?.length)
+      continue;
     if (!k || !Array.isArray(w?.exercises) || !w.exercises.length) {
       bad.push(`the workout “${text(raw, 30)}” without exercises`);
       continue;
