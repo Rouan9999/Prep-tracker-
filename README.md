@@ -1,10 +1,11 @@
 # Prep
 
 A phone-first contest prep tracker: weight, food, water, steps, supplements, cardio and workouts, set by set.
+Two people can race each other on daily scores without seeing each other's entries.
 Plain HTML, CSS and JavaScript with no build step, served by GitHub Pages. Entries live in Supabase.
 
 No personal data belongs in this repository. Entries, targets and the training plan are all in the
-database, which only answers the signed-in owner.
+database, which only gives signed-in people their own entries and their crew's scores.
 
 | Path | What it is |
 | --- | --- |
@@ -15,8 +16,8 @@ database, which only answers the signed-in owner.
 | `css/app.css` | The look. One block of colors per theme at the top |
 | `img/` | The mountains: one picture for the shape, one for the light, colored by the theme. The body works the same way, plus a map of its muscles |
 | `sw.js` | Keeps the app on the phone so it opens without a signal |
-| `supabase/migrations/` | The table and its access rules |
-| `supabase/functions/prep/` | The only way in: passes on sign-ins and the owner's own entries |
+| `supabase/migrations/` | The entries and their access rules, then the scores: `prep_private.parts` is how a day is judged |
+| `supabase/functions/prep/` | The only way in: passes on sign-ins, a person's own entries and their crew's scores |
 
 ## Changing the app
 
@@ -26,10 +27,12 @@ database, which only answers the signed-in owner.
 
 ## Setting up the database
 
-1. Run the file in `supabase/migrations/`.
+1. Run the files in `supabase/migrations/`, oldest first.
 2. Deploy `supabase/functions/prep` with JWT verification off. It has to answer before anyone is signed in,
    and it checks every other request for a sign-in itself.
-3. Add one user under Authentication, Users, with "Auto Confirm User" on.
+3. Add each person under Authentication, Users, with "Auto Confirm User" on.
+4. To let two people race, add a row to `prep_private.crews` and one per person to `prep_private.members`.
+   What each part is worth can be changed in the crew's `rules`, for example `{"steps": 20}`.
 
 The project's API keys must never appear in this repository. The app doesn't need one.
 

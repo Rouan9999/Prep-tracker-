@@ -1,6 +1,6 @@
 // Keeps a full copy of the app on the phone, so it opens at once and without a signal.
 // VERSION is stamped by tools/stamp.mjs; a new value makes phones fetch the new copy.
-const VERSION = '700c1d9c948f';
+const VERSION = '0d0f3cb376c2';
 const CACHE = 'prep-' + VERSION;
 const FILES = [
   './',

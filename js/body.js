@@ -117,6 +117,7 @@ const probe = document.createElement('i');
 probe.hidden = true;
 document.body.append(probe);
 const dot = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+/* one color of the theme, or of the rival's side of it */
 const rgb = v => {
   probe.style.color = `var(${v})`;
   dot.fillStyle = getComputedStyle(probe).color;
@@ -126,9 +127,10 @@ const rgb = v => {
 const mix = (a, b, t) => a + (b - a) * t;
 const made = new Map();
 /* the whole figure in a theme's colors, with some muscles lit from 0 to 1 */
-const figure = (theme, parts) => {
-  const key = theme + JSON.stringify(parts);
+const figure = (theme, parts, rival) => {
+  const key = theme + rival + JSON.stringify(parts);
   if (made.has(key)) return made.get(key);
+  probe.className = rival ? 'rv' : '';
   const [f1, f2, f3, h1, h2, h3] = ['--f1', '--f2', '--f3', '--h1', '--h2', '--h3'].map(rgb),
     on = new Float32Array(17),
     stone = new Uint8Array(768),
@@ -176,7 +178,8 @@ const frame = (parts, side, tall) => {
   const h = Math.min(H, Math.max(H * tall, (z - a) * 1.12));
   return [Math.max(0, Math.min(H - h, (a + z - h) / 2)), h];
 };
-/* fills every <canvas class="fig" data-m='{"chest":1}'>. data-v: both, or front or back framed on what is lit */
+/* fills every <canvas class="fig" data-m='{"chest":1}'>. data-v: both, whole for all of the front,
+   or front or back framed on what is lit */
 export async function drawFigures(root) {
   const all = [...root.querySelectorAll('canvas.fig')];
   if (!all.length) return;
@@ -188,7 +191,7 @@ export async function drawFigures(root) {
       h = c.clientHeight;
     if (!w || !c.isConnected) continue;
     const parts = JSON.parse(c.dataset.m),
-      f = figure(theme, parts),
+      f = figure(theme, parts, c.classList.contains('rv')),
       g = c.getContext('2d');
     c.width = w * scale;
     c.height = h * scale;
@@ -196,6 +199,11 @@ export async function drawFigures(root) {
     if (c.dataset.v === 'both') {
       const k = Math.min(c.width / W, c.height / H);
       g.drawImage(f, (c.width - W * k) / 2, c.height - H * k, W * k, H * k);
+      continue;
+    }
+    if (c.dataset.v === 'whole') {
+      const k = c.height / H;
+      g.drawImage(f, 0, 0, W / 2, H, (c.width - (W / 2) * k) / 2, 0, (W / 2) * k, H * k);
       continue;
     }
     const i = c.dataset.v === 'back' ? 1 : 0,

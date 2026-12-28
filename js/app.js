@@ -1,6 +1,20 @@
 // The screens. Views are plain HTML strings, redrawn after every change except while a field is being typed in.
 import { drawFigures, facing, lit, litGroups, volume } from './body.js';
-import { doc, email, has, ids, isLoaded, merge, save, signedIn, signIn, signOut, start } from './store.js';
+import {
+  doc,
+  email,
+  has,
+  ids,
+  isLoaded,
+  loadScores,
+  merge,
+  save,
+  scores,
+  signedIn,
+  signIn,
+  signOut,
+  start,
+} from './store.js';
 
 const $ = s => document.querySelector(s),
   app = $('#app'),
@@ -53,7 +67,7 @@ const say = t => {
 };
 
 /* ---- state ---- */
-const TABS = ['today', 'workout', 'progress', 'plan', 'setup', 'why'];
+const TABS = ['today', 'workout', 'progress', 'plan', 'setup', 'why', 'board'];
 let tab = 'today',
   date = today(),
   seen = today(),
@@ -214,6 +228,8 @@ const G = {
   note: '<path d="M4 20l1-4.500L16.500 4a2 2 0 013 3L8 18.500zM14.500 6l3 3"/>',
   workout: '<path d="M3 12h18M6.500 7v10M17.500 7v10M3.500 9.500v5M20.500 9.500v5"/>',
   why: '<path d="M12 21.500c-4.300 0-7.500-3-7.500-7.300 0-3.500 2.200-5.400 3.900-7.700.5 1.700 1.100 2.500 2.100 3C10.300 6.300 11.300 3.800 13.600 2.500c.2 3.800 5.900 5.700 5.900 11.700 0 4.300-3.200 7.300-7.500 7.300z"/>',
+  board:
+    '<path d="M7.500 4h9v5.500a4.500 4.500 0 01-9 0zM7.500 5.500H4.200c0 3 1 4.700 3.700 5M16.500 5.500h3.300c0 3-1 4.700-3.700 5M12 14v4M8.500 20.500h7"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5"/>',
 };
 const icon = n => `<svg class="g" viewBox="0 0 24 24" aria-hidden="true">${G[n]}</svg>`;
@@ -253,10 +269,11 @@ const FOOD = [
 const athome = d => cfg().home && d <= cfg().home.until;
 const target = (t, d) => {
   const c = cfg(),
-    m = c.macros?.[t],
-    h = athome(d) && c.home[t];
-  if (!m || !h) return m;
-  const r = { ...m, ...h };
+    /* with only one kind of day filled in, it counts for both */
+    m = [c.macros?.[t], c.macros?.[t === 'train' ? 'rest' : 'train']].find(x => x?.kcal > 0),
+    h = (athome(d) && c.home[t]) || {};
+  if (!m) return null;
+  const r = { p: 0, c: 0, f: 0, ...m, ...h };
   if (has(h.kcal) && !has(h.c)) r.c = Math.max(0, Math.round((r.kcal - r.p * 4 - r.f * 9) / 20) * 5);
   return r;
 };
@@ -439,7 +456,7 @@ function vToday() {
     wd = Array.from({ length: 7 }, (_, i) => add(mon, i)),
     mx = Math.max(sg || 8000, ...wd.map(d => Math.max(day(d).steps || 0, goalOn(d) || 0))),
     cd = wd.filter(d => day(d).cardio?.done).length,
-    cn = c.cardio?.perWeek || 3,
+    cn = c.cardio?.perWeek ?? 3,
     ek = v.food?.kcal || 0,
     ls = lines();
   const under = !has(v.weight)
@@ -451,7 +468,7 @@ function vToday() {
         : df !== null && Math.abs(df) >= 0.05
           ? `${one(Math.abs(df))} lb ${df > 0 ? 'up' : 'down'} this week<br>${one(left)} to go`
           : `${one(left)} lb to go${wks > 1 ? `<br>${one(left / wks)} lb a week` : ''}`;
-  return `<header class="home"><div>${picker()}<button class="round" data-a="tab" data-v="why" aria-label="Don’t fold: your goals">${icon('why')}</button><button class="round" data-a="tab" data-v="setup" aria-label="Settings">${icon('gear')}</button></div><h1>${esc(out())}</h1></header>
+  return `<header class="home"><div>${picker()}<button class="round" data-a="tab" data-v="why" aria-label="Don’t fold: your goals">${icon('why')}</button>${vsButton()}<button class="round" data-a="tab" data-v="setup" aria-label="Settings">${icon('gear')}</button></div><h1>${esc(out())}</h1></header>
 <div class="days">${wd
     .map(d => {
       const p = d > today() ? 0 : filled(d);
@@ -467,10 +484,10 @@ ${
 <div class="mac">${FOOD.slice(1)
         .map(([f, n]) => {
           const x = v.food?.[f] || 0;
-          return `<div><p>${n}</p><p><b>${N(x)}</b> / ${N(mt[f])} g</p><div class="tube">${x ? `<i style="width:${Math.min(100, (x / mt[f]) * 100)}%"></i>` : ''}</div></div>`;
+          return `<div><p>${n}</p><p><b>${N(x)}</b>${mt[f] ? ` / ${N(mt[f])}` : ''} g</p><div class="tube">${x && mt[f] ? `<i style="width:${Math.min(100, (x / mt[f]) * 100)}%"></i>` : ''}</div></div>`;
         })
         .join('')}</div></section>`
-    : ''
+    : `<section><h2>Food</h2><p class="mute" style="margin:2px 0 16px">Set what you’re aiming for and log against it</p><button data-a="tab" data-v="setup">Set food targets</button></section>`
 }
 ${vWater()}
 <section><div class="line"><div><h2>Steps</h2><p class="mute">${k ? `<b class="num" style="color:var(--ink)">${N(k.avg)}</b> a day, goal ${N(k.goal || 0)}` : sg ? `Goal: ${N(sg)} a day on average` : 'Set a goal in settings'}</p></div>${plus('steps', 'Log steps')}</div>
@@ -498,6 +515,7 @@ ${vWater()}
       : '<p class="mute">Add them in settings.</p>'
   }</section>
 <section><div class="line"><div><h2>Check-in note</h2><p class="mute" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(v.note) || 'Sleep, hunger, energy'}</p></div>${plus('note', v.note ? 'Edit the note' : 'Add a note')}</div></section>
+${vsLine()}
 ${ls.length ? `<section><button class="say" data-a="tab" data-v="why">${esc(ls[D(today()).getDate() % ls.length])}<small>Don’t fold</small></button></section>` : ''}
 </div>`;
 }
@@ -517,15 +535,235 @@ function vWhy() {
 const flag = (x, y, h) =>
   `<path d="M${x} ${y}V${y - h}" stroke="var(--ink)" stroke-width="2.500" stroke-linecap="round"/><path d="M${x + 1} ${y - h + 1}c7-4 12 4 19 1 4-1.500 6-1.500 9-1l-5 8.500 5 8.500c-3-.500-5-.500-9 1-7 3-12-5-19-1z" fill="url(#cloth)"/><defs><linearGradient id="cloth"><stop stop-color="var(--ok2)"/><stop offset=".3" stop-color="var(--ok1)"/><stop offset=".62" stop-color="var(--ok)"/><stop offset="1" stop-color="var(--ok2)"/></linearGradient></defs>`;
 
+/* ---- the battle: two people, each scored out of 100 a day against their own targets. The points come from the
+   database (prep_board), which never hands over anybody's entries ---- */
+let when = today(), // the day or week on show
+  span = 'day';
+/* what earns points, and the muscles each one lights up on the body */
+const PARTS = [
+  ['food', 'Food', 'chest,abs'],
+  ['workout', 'Workout', 'side delts,biceps,triceps'],
+  ['steps', 'Steps', 'quads'],
+  ['cardio', 'Cardio', 'calves'],
+  ['water', 'Water', 'forearms,lats'],
+  ['supps', 'Supps', 'traps'],
+  ['weight', 'Weigh-in', 'adductors'],
+];
+const LOCKED = 80; // a day at or above this counts as locked in
+const people = () => scores()?.people || [];
+/* the battle starts once both are in, so nobody begins with a lead */
+const since = () =>
+  people()
+    .filter(p => p.in && p.since)
+    .map(p => p.since)
+    .sort()
+    .pop();
+const counts = d => !!since() && d >= since() && d <= today();
+/* one day in whole points out of 100, split by part so that the parts always add up to the score */
+const points = (p, d) => {
+  const day = p?.days?.[d];
+  if (!day) return { total: 0, parts: {} };
+  const on = PARTS.map(x => x[0]).filter(k => day[k]),
+    all = on.reduce((t, k) => t + day[k][1], 0),
+    raw = on.map(k => (day[k][0] / all) * 100),
+    total = Math.round(raw.reduce((x, y) => x + y, 0)),
+    whole = raw.map(Math.floor);
+  let spare = total - whole.reduce((x, y) => x + y, 0);
+  for (const i of raw.map((_, i) => i).sort((a, b) => raw[b] - whole[b] - (raw[a] - whole[a])))
+    if (spare-- > 0) whole[i]++;
+  return { total, parts: Object.fromEntries(on.map((k, i) => [k, [whole[i], (day[k][1] / all) * 100]])) };
+};
+const weekOf = d => {
+  const mon = add(d, -((D(d).getDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => add(mon, i));
+};
+const sumUp = (p, ds) => {
+  const r = { total: 0, parts: {} };
+  for (const x of ds.filter(counts).map(d => points(p, d))) {
+    r.total += x.total;
+    for (const k in x.parts) r.parts[k] = [0, 1].map(i => (r.parts[k]?.[i] || 0) + x.parts[k][i]);
+  }
+  return r;
+};
+/* who came out ahead over some days: 0 you, 1 your rival, -1 level */
+const leader = ds => {
+  const [a, b] = people().map(p => sumUp(p, ds).total);
+  return a === b ? -1 : a > b ? 0 : 1;
+};
+const versus = () => people().length > 1 && people()[1].in;
+const rival = () => esc(people()[1]?.name || '');
+/* "You won Tuesday by 7". `over` once nothing more can change */
+const verdict = (ds, over, what) => {
+  const [a, b] = people().map(p => sumUp(p, ds).total),
+    n = Math.abs(a - b);
+  if (!a && !b) return over ? `Nobody scored ${what}` : 'Nobody’s on the board yet';
+  if (!n) return over ? `Dead even ${what}` : 'Dead even';
+  return over
+    ? `${a > b ? 'You' : rival()} won ${what} by ${N(n)}`
+    : a > b
+      ? `You’re up by ${N(n)}`
+      : `${rival()} is up by ${N(n)}`;
+};
+/* Today's way in: the button at the top and a line near the end */
+const vsButton = () => {
+  if (people().length < 2) return '<i id="vs" hidden></i>';
+  const w = versus() && counts(today()) ? leader([today()]) : -1;
+  return `<button class="round" id="vs" data-a="tab" data-v="board" aria-label="You against ${rival()}${w < 0 ? '' : w ? `. ${rival()} leads today` : '. You lead today'}">${icon('board')}${w < 0 ? '' : `<i class="bead ${w ? 'rv' : ''}"></i>`}</button>`;
+};
+const vsLine = () => {
+  if (people().length < 2) return '<section id="duel" hidden></section>';
+  const t = today(),
+    pts = people().map(p => points(p, t).total),
+    y = add(t, -1),
+    quiet = versus() && !pts[0] && !pts[1],
+    news = !versus()
+      ? `Waiting on ${rival()} to sign in`
+      : quiet && D(t).getDay() === 1 && counts(y)
+        ? verdict(weekOf(y), true, 'last week')
+        : quiet && counts(y)
+          ? verdict([y], true, 'yesterday')
+          : verdict([t], false);
+  return `<section id="duel"><button class="bare line" data-a="tab" data-v="board"><span><b style="font-size:23px;font-weight:800;letter-spacing:-.02em">Locked in</b><br><span class="mute">${news}</span></span><span class="tally"><span><i class="bead"></i>${pts[0]}</span>${versus() ? `<span><i class="bead rv"></i>${pts[1]}</span>` : ''}</span></button></section>`;
+};
+const CROWN =
+  '<svg class="crown" viewBox="0 0 60 44" aria-hidden="true"><defs><linearGradient id="gold" x2="0" y2="1"><stop stop-color="oklch(.95 .1 98)"/><stop offset=".5" stop-color="oklch(.83 .15 86)"/><stop offset="1" stop-color="oklch(.62 .13 70)"/></linearGradient></defs><path d="M7 35L3.500 13Q3.300 11 5.200 12.300L17 20 28.300 4.400Q30 2.400 31.700 4.400L43 20 54.800 12.300Q56.700 11 56.500 13L53 35Q30 42 7 35Z" fill="url(#gold)" stroke="oklch(.55 .12 65)" stroke-width=".8" stroke-linejoin="round"/><path d="M8 31.500Q30 38 52 31.500" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2"/><circle cx="4.500" cy="11" r="3" fill="url(#gold)"/><circle cx="30" cy="4" r="3.500" fill="url(#gold)"/><circle cx="55.500" cy="11" r="3" fill="url(#gold)"/><path d="M12 28L10.500 19" stroke="#fff" stroke-opacity=".7" stroke-width="2" stroke-linecap="round"/></svg>';
+/* the body fills in with whatever has been earned */
+const earned = r => {
+  const m = {},
+    all = Object.values(r.parts),
+    max = all.reduce((t, x) => t + x[1], 0),
+    mean = max ? all.reduce((t, x) => t + x[0], 0) / max : 0;
+  /* a part that wasn't asked for, like a rest day's workout, goes along with the rest */
+  for (const [k, , ms] of PARTS) {
+    const x = r.parts[k],
+      s = Math.round((x ? x[0] / x[1] : mean) * 20) / 20;
+    for (const q of ms.split(',')) m[q] = Math.min(1, s);
+  }
+  return m;
+};
+function vBoard() {
+  const ps = people();
+  if (ps.length < 2)
+    return top_('Locked in', 'You against a friend') + '<p style="padding:18px 4px">Nobody’s here to race yet.</p>';
+  const t = today(),
+    both = versus(),
+    name = rival(),
+    wk7 = weekOf(when),
+    day = span === 'day',
+    ds = day ? [when] : wk7,
+    over = day ? when < t : wk7[6] < t,
+    rs = ps.map(p => (counts(when) || !day ? sumUp(p, ds) : points(p, when))),
+    lead = both && rs[0].total !== rs[1].total ? (rs[0].total > rs[1].total ? 0 : 1) : -1,
+    what = day
+      ? when === add(t, -1)
+        ? 'yesterday'
+        : fmt(when, { weekday: 'long' })
+      : over
+        ? `the week of ${fmt(wk7[0])}`
+        : 'this week';
+  /* today's biggest chances left */
+  const open = PARTS.map(([k, n]) => [
+    n.toLowerCase(),
+    rs[0].parts[k] ? Math.round(rs[0].parts[k][1] - rs[0].parts[k][0]) : 0,
+  ])
+    .filter(x => x[1] > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2);
+  const hint = !both
+    ? `The battle starts the day ${name} signs in. Until then your score is practice.`
+    : day && when === t
+      ? rs[0].total >= 100
+        ? 'You left nothing on the table today'
+        : open.length
+          ? `Still on the table: ${open.map(([n, v]) => `${v} for ${n}`).join(', ')}`
+          : 'Log anything and your body starts to light up'
+      : day
+        ? fmt(when, { weekday: 'long', month: 'long', day: 'numeric' })
+        : `${fmt(wk7[0])} to ${fmt(wk7[6])}`;
+  const who = i =>
+    `<div class="${i ? 'rv' : ''}">${lead === i ? CROWN : ''}${body(both || !i ? earned(rs[i]) : {}, 'whole', '', i ? `rv ${both ? '' : 'ghost'}` : '')}<b>${both || !i ? N(rs[i].total) : '–'}</b><p><i class="bead"></i>${i ? name : 'You'}</p></div>`;
+  const tug = ([k, n]) => {
+    const [a, b] = rs.map(r => r.parts[k]),
+      off = k === 'workout' && day ? 'Rest' : '–',
+      none = r => (Object.keys(r.parts).length ? off : '0'),
+      side = (x, r, i) =>
+        `<b class="${x ? (x[0] ? '' : 'nil') : 'off nil'}">${both || !i ? (x ? N(x[0]) : none(r)) : '–'}</b><div class="tube ${i ? 'rv' : ''}">${x?.[0] ? `<i style="width:${Math.min(100, (x[0] / x[1]) * 100).toFixed(0)}%"></i>` : ''}</div>`;
+    return `<div class="tug">${side(a, rs[0], 0)}<span>${n}</span>${side(b, rs[1], 1)}</div>`;
+  };
+  const glass = (p, d, i) => {
+    const s = counts(d) ? points(p, d).total : 0;
+    return `<span class="${i ? 'rv' : ''}">${s ? `<i style="height:${Math.max(8, s)}%"></i>` : ''}</span>`;
+  };
+  const past = [];
+  if (both) for (let d = since(); d < t; d = add(d, 1)) past.push(d);
+  const wins = past.map(d => leader([d])),
+    weeks = [...new Set(past.map(d => weekOf(d)[0]))].filter(m => add(m, 6) < t).map(m => leader(weekOf(m))),
+    runs = p => {
+      let best = 0,
+        n = 0;
+      for (const d of [...past, t]) best = Math.max(best, (n = points(p, d).total >= LOCKED ? n + 1 : d === t ? n : 0));
+      return best;
+    },
+    top = p => Math.max(0, ...[...past, t].map(d => points(p, d).total)),
+    all = [
+      ['Days won', ...[0, 1].map(i => wins.filter(w => w === i).length)],
+      ['Weeks won', ...[0, 1].map(i => weeks.filter(w => w === i).length)],
+      ['Total points', ...ps.map(p => sumUp(p, [...past, t]).total)],
+      [`Longest run of ${LOCKED}+ days`, ...ps.map(runs)],
+      ['Best day', ...ps.map(top)],
+    ];
+  const w = scores().worth || {},
+    worth = k => (k === 'food' ? (w.kcal || 0) + (w.protein || 0) + (w.carbs || 0) : w[k] || 0),
+    RULE = {
+      food: 'Calories, protein and carbs. Within 5% is full points. Going over loses points just like going under, except on protein.',
+      workout: 'Finish it for all of them. Part of it earns part. Planned rest days don’t cost you.',
+      steps: 'Your goal is a weekly average, so one slow day is fine while your week is on goal.',
+      cardio: 'You only lose these once there aren’t enough days left to finish the week’s sessions.',
+      water: 'How close you got to your goal.',
+      supps: 'All of them, every day.',
+      weight: 'Just for stepping on the scale. The number never matters here.',
+    };
+  return `${top_('Locked in', both ? `You vs ${name}, day ${gap(since(), t) + 1}` : `You vs ${name}`)}
+<div class="stage duel"><div class="peaks"></div>${who(0)}${who(1)}</div>
+<div class="ground"><p class="big-say ctr">${both ? verdict(ds, over, what) : `Waiting on ${name}`}</p><p class="mute ctr" style="margin-top:8px">${hint}</p>
+<div class="sw" style="margin-top:26px">${[
+    ['day', when === t ? 'Today' : fmt(when, { weekday: 'long' })],
+    ['week', wk7.includes(t) ? 'This week' : 'That week'],
+  ]
+    .map(([k, n]) => `<button aria-pressed="${span === k}" data-a="span" data-v="${k}">${n}</button>`)
+    .join('')}</div>
+<section style="margin-top:34px">${PARTS.filter(([k]) => worth(k))
+    .map(tug)
+    .join('')}</section>
+<section><div class="row"><h2>${wk7.includes(t) ? 'Day by day' : `Week of ${fmt(wk7[0])}`}</h2><div class="turn"><button class="round" data-a="week" data-v="-1" aria-label="Earlier week" ${since() && wk7[0] > since() ? '' : 'disabled'}>${chev(0)}</button><button class="round" data-a="week" data-v="1" aria-label="Later week" ${wk7[6] < t ? '' : 'disabled'}>${chev(1)}</button></div></div>
+<div class="race">${wk7
+    .map(d => {
+      const x = both && counts(d) && d < t ? leader([d]) : -1,
+        s = ps.map(p => points(p, d).total);
+      return `<button class="bare" data-a="when" data-v="${d}" ${counts(d) ? '' : 'disabled'} ${d === when && day ? 'aria-current="date"' : ''} aria-label="${fmt(d, { weekday: 'long' })}: you ${s[0]}${both ? `, ${name} ${s[1]}` : ''}"><em class="${x === 1 ? 'rv' : ''}">${x < 0 ? '' : CROWN}</em><div>${glass(ps[0], d, 0)}${both ? glass(ps[1], d, 1) : ''}</div>${fmt(d, { weekday: 'narrow' })}</button>`;
+    })
+    .join('')}</div></section>
+${both ? `<section><h2>All time</h2><div class="tote">${all.map(([n, a, b]) => `<div><b class="${a < b ? 'nil' : ''}">${N(a)}</b><span>${n}</span><b class="${b < a ? 'nil' : ''}">${N(b)}</b></div>`).join('')}</div></section>` : ''}
+<section><details id="d-rules"><summary>How points work</summary><p class="mute">Every day is out of 100, against your own targets. Anything you weren’t asked to do that day is left out, so different plans race fairly.</p><div class="eat">${PARTS.filter(
+    ([k]) => worth(k),
+  )
+    .map(([k, n]) => `<div><b>${n}, ${N(worth(k))}</b><p>${RULE[k]}</p></div>`)
+    .join('')}</div></details></section>
+<p class="mute ctr" style="margin-top:40px">${name} sees your points, never your weight, food numbers or notes. Same the other way.</p></div>`;
+}
+
 function vSetup() {
   const c = cfg(),
     l = look();
   const f = (id, k, lab, v, x = '') =>
     `<div class="set"><label for="${id}">${lab}</label><input id="${id}" data-c="${k}" value="${esc(v)}" placeholder="Not set" ${x}></div>`;
+  const box = (t, k, n) =>
+    `<td><input data-c="macros.${t}.${k}" inputmode="numeric" autocomplete="off" aria-label="${n}, ${t === 'train' ? 'training' : 'rest'} day" value="${esc(c.macros?.[t]?.[k])}" placeholder="–"></td>`;
   return `<header class="top"><h1 style="font-size:34px">Settings</h1><button data-a="tab" data-v="today">Done</button></header>
 <div class="card"><h2>Theme</h2><div class="looks">${THEMES.map(([k, n]) => `<button class="bare" data-a="theme" data-v="${k}" aria-pressed="${k === l.name}"><span class="pv" data-theme="${k}"><span class="peaks"></span><em></em></span>${n}</button>`).join('')}</div>
 <div class="row" style="margin-top:22px"><label for="snow"><b>Snow</b></label><button class="tog" id="snow" role="switch" aria-checked="${!!l.snow}" data-a="snow"></button></div></div>
-<div class="card"><h2>Targets</h2>${f('sg', 'stepGoal', 'Average steps a day', goalOn(today()), 'inputmode="numeric"')}${f('wg', 'waterGoal', 'Water a day, oz', waterGoal(), 'inputmode="numeric"')}${f('gw', 'goalWeight', 'Stage weight, lb', c.goalWeight, 'inputmode="decimal"')}${f('sd', 'show', 'Show date', c.show, 'type="date"')}<div class="set"><label for="un">Lift loads in</label><select id="un" data-c="unit"><option ${c.unit === 'lb' ? 'selected' : ''}>lb</option><option ${c.unit === 'kg' ? 'selected' : ''}>kg</option></select></div>${f('su', 'supps', 'Supplements', c.supps.join(', '))}</div>
+<div class="card"><h2>Food targets</h2><table class="aims"><tr><th></th><th>Training day</th><th>Rest day</th></tr>${FOOD.map(([k, n, u]) => `<tr><th>${n}${u ? ', g' : ''}</th>${box('train', k, n)}${box('rest', k, n)}</tr>`).join('')}</table>${athome(today()) ? `<p class="mute sm" style="margin-top:12px">Through ${fmt(c.home.until)} the app uses your at-home numbers instead: ${N(target('train', today()).kcal)} and ${N(target('rest', today()).kcal)} calories.</p>` : ''}</div>
+<div class="card"><h2>Targets</h2>${f('sg', 'stepGoal', 'Average steps a day', goalOn(today()), 'inputmode="numeric"')}${f('wg', 'waterGoal', 'Water a day, oz', waterGoal(), 'inputmode="numeric"')}${f('cw', 'cardio.perWeek', 'Cardio sessions a week', c.cardio?.perWeek ?? 3, 'inputmode="numeric"')}${f('gw', 'goalWeight', 'Stage weight, lb', c.goalWeight, 'inputmode="decimal"')}${f('sd', 'show', 'Show date', c.show, 'type="date"')}<div class="set"><label for="un">Lift loads in</label><select id="un" data-c="unit"><option ${c.unit === 'lb' ? 'selected' : ''}>lb</option><option ${c.unit === 'kg' ? 'selected' : ''}>kg</option></select></div>${f('su', 'supps', 'Supplements', c.supps.join(', '))}</div>
 <div class="card"><div class="row"><div><h2>Account</h2><p class="mute sm" style="overflow-wrap:anywhere">${esc(email())}</p></div><button data-a="signout" style="flex:none">Sign out</button></div></div>`;
 }
 
@@ -594,7 +832,7 @@ const SHEETS = {
   note() {
     return [
       'Check-in note',
-      `<label for="note" class="mute" style="display:block;margin:8px 0 12px">Sleep, hunger, energy, anything Claude should know</label><textarea id="note" rows="6" data-f="note">${esc(day(date).note)}</textarea><button class="go big" style="margin-top:14px" data-a="close">Save</button>`,
+      `<label for="note" class="mute" style="display:block;margin:8px 0 12px">Sleep, hunger, energy, anything your coach should know</label><textarea id="note" rows="6" data-f="note">${esc(day(date).note)}</textarea><button class="go big" style="margin-top:14px" data-a="close">Save</button>`,
     ];
   },
 };
@@ -782,7 +1020,10 @@ function vWorkout() {
     nk = ahead(1)[0],
     sub = fmt(date, { weekday: 'long', month: 'short', day: 'numeric' });
   if (!split().length && !xs.length)
-    return top_('Workout', sub) + '<p style="padding:18px 4px">No split loaded. Ask Claude to add it.</p>';
+    return (
+      top_('Workout', sub) +
+      '<p style="padding:18px 4px">No workouts here yet. They show up once your plan is loaded.</p>'
+    );
   if (l.done && !reopen[date])
     return `${top_(l.title || w?.title || 'Workout', sub)}${backTo()}${stage(xs)}<div class="ground"><section><p class="big-say">Done${l.rating ? `, rated ${l.rating} of 10` : ''}</p><p class="mute">${esc(l.note) || muscles(xs)}</p></section><div class="moves">${xs.map(e => move(e)).join('')}</div><button class="big" style="margin-top:26px" data-a="reopen">Edit workout</button></div>`;
   if (!xs.length) {
@@ -1013,7 +1254,7 @@ function vPlan() {
         `<button class="bare ${x ? '' : 'off'} ${d === t ? 't' : ''}" style="height:${ROW[x ? 0 : 1]}px" data-a="sheet" data-v="day" data-k="${k}"><span><small>${NAME[k]}${d === t ? ', today' : ''}</small><b>${esc(x?.title || 'Rest')}</b>${x ? `<em>${muscles(x.ex, 3)}</em>` : ''}</span>${x ? body(lit(x.ex || []), facing(x.ex || []), '', 'mini') : ''}</button>`,
     )
     .join('')}</div>
-<div class="ground">${rail('Look inside a workout', k => `data-a="sheet" data-v="workout" data-k="${k}"`)}
+<div class="ground">${split().length ? rail('Look inside a workout', k => `data-a="sheet" data-v="workout" data-k="${k}"`) : ''}
 ${
   m
     ? `<section><h2>What to eat each day</h2><p class="mute">Hit the calories and the protein. ${c.macros.train && c.macros.rest ? 'Training days get more carbs.' : ''}</p>
@@ -1026,11 +1267,11 @@ ${
         .join('')}</div>
 <div class="table">${dinner(m)}</div>
 <div class="eat big3">${EAT.map(([k, n, , say], i) => `<div><i style="--e:var(--e${i + 1})"></i><p><b>${N(m[k])} g</b> ${n}</p><small>${say}</small></div>`).join('')}<div><i class="drop"></i><p><b>${N(waterGoal())} oz</b> water</p><small>${toGo(waterGoal())}, sipped through the day</small></div></div>
-${athome(t) ? `<p class="mute" style="margin-top:22px">These are your numbers while you’re home. After ${fmt(c.home.until)} it’s ${N(c.macros[f].kcal)} calories and ${N(c.macros[f].p)} g protein.</p>` : ''}
+${athome(t) ? `<p class="mute" style="margin-top:22px">These are your numbers while you’re home. After ${fmt(c.home.until)} it’s ${N(target(f, add(c.home.until, 1)).kcal)} calories and ${N(target(f, add(c.home.until, 1)).p)} g protein.</p>` : ''}
 ${mealsOn(t, f).length ? '<button class="big" style="margin-top:24px;height:54px;font-size:17px" data-a="sheet" data-v="meals">See a full day of meals</button>' : ''}</section>`
     : ''
 }
-<p class="mute ctr" style="margin-top:44px">Ask Claude to change exercises or food targets.</p></div>`;
+<p class="mute ctr" style="margin-top:44px">Food targets are in settings. Your coach changes the exercises.</p></div>`;
 }
 
 /* ---- weight graph: solid average up to the last weigh-in, dashed path from there to stage weight ---- */
@@ -1239,9 +1480,15 @@ function render(force) {
   stale = false;
   const open = [...app.querySelectorAll('details[open]')].map(d => d.id).filter(Boolean),
     y = app.scrollTop;
-  app.innerHTML = { today: vToday, workout: vWorkout, progress: vProgress, plan: vPlan, setup: vSetup, why: vWhy }[
-    tab
-  ]();
+  app.innerHTML = {
+    today: vToday,
+    workout: vWorkout,
+    progress: vProgress,
+    plan: vPlan,
+    setup: vSetup,
+    why: vWhy,
+    board: vBoard,
+  }[tab]();
   for (const i of open) {
     const e = document.getElementById(i);
     if (e) e.open = true;
@@ -1286,6 +1533,11 @@ let begun = false;
 const go = t => {
   tab = TABS.includes(t) ? t : 'today';
   if (tab === 'why') hit = Math.floor(Math.random() * 997);
+  if (tab === 'board') {
+    when = today();
+    span = 'day';
+    loadScores();
+  }
   over = begun ? false : null;
   begun = false;
   food = '';
@@ -1387,9 +1639,19 @@ shell.addEventListener('change', ev => {
     render(true);
   } else if (c) {
     let v = t.value;
-    if (c === 'stepGoal' || c === 'goalWeight' || c === 'waterGoal') {
+    const most = {
+      goalWeight: 500,
+      stepGoal: 150000,
+      waterGoal: 400,
+      perWeek: 14,
+      kcal: 15000,
+      p: 2000,
+      c: 2000,
+      f: 2000,
+    }[c.split('.').pop()];
+    if (most) {
       v = num(v, c !== 'goalWeight');
-      if (Number.isNaN(v) || (c === 'waterGoal' && v > 400)) {
+      if (Number.isNaN(v) || v > most) {
         t.setAttribute('aria-invalid', 'true');
         return;
       }
@@ -1408,7 +1670,10 @@ shell.addEventListener('change', ev => {
       .sort()
       .filter(x => x <= today())
       .pop();
-    save('settings/app', c === 'stepGoal' && ks ? { stepGoals: { [ks]: v } } : { [c]: v });
+    save(
+      'settings/app',
+      c === 'stepGoal' && ks ? { stepGoals: { [ks]: v } } : c.split('.').reduceRight((x, k) => ({ [k]: x }), v),
+    );
     stale = true;
   }
 });
@@ -1444,6 +1709,20 @@ document.addEventListener('click', ev => {
   if (a === 'move') {
     if ((plan().week[arg] || '') !== v) save('plan/current', { week: { [arg]: v } });
     closeSheet();
+    return;
+  }
+  if (a === 'span' || a === 'when') {
+    if (a === 'when') when = v;
+    span = a === 'span' ? v : 'day';
+    render(true);
+    if (a === 'when') app.scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' });
+    return;
+  }
+  if (a === 'week') {
+    when = add(when, 7 * v);
+    if (when > today()) when = today();
+    span = 'week';
+    render(true);
     return;
   }
   if (a === 'food') {
@@ -1664,7 +1943,19 @@ view?.addEventListener('resize', fit);
 view?.addEventListener('scroll', fit);
 
 tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
-start({ onChange: () => render(!signedIn() || !!$('#login')), onStatus: say });
+start({
+  onChange: () => render(!signedIn() || !!$('#login')),
+  onStatus: say,
+  onScores: () => {
+    if (tab === 'board') return render();
+    /* only the score line, so a pour or a scroll isn't cut short */
+    const [b, l] = [$('#vs'), $('#duel')];
+    if (b && l) {
+      b.outerHTML = vsButton();
+      l.outerHTML = vsLine();
+    } else if (tab === 'today') render();
+  },
+});
 render(true);
 
 /* open instantly and offline; when a new version arrives, switch to it once nothing is being typed */

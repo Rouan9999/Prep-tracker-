@@ -54,6 +54,7 @@ const client = window.supabase.createClient(API_URL, 'none', {
 
 const empty = () => ({ days: {}, logs: {}, plan: {}, settings: {} });
 let server = empty();
+let board = null; // the crew's daily scores, as the database worked them out
 let owner = null; // the account the cached data belongs to
 let loaded = false; // there is something to show, from the cache or the database
 let pending = readLocal(PENDING_KEY) || {};
@@ -66,16 +67,18 @@ let timer = 0;
 let lastLoad = 0;
 let onChange = () => {};
 let onStatus = () => {};
+let onScores = () => {};
 
 const keepPending = () => {
   const all = { ...flying };
   for (const path in pending) all[path] = merge(all[path], pending[path]);
   writeLocal(PENDING_KEY, Object.keys(all).length ? all : null);
 };
-const keepCache = () => writeLocal(CACHE_KEY, { owner, server });
+const keepCache = () => writeLocal(CACHE_KEY, { owner, server, board });
 
 export const signedIn = () => !!readLocal(AUTH_KEY);
 export const isLoaded = () => loaded;
+export const scores = () => board;
 export const unsaved = () => Object.keys(pending).length + Object.keys(flying).length;
 export const email = () => readLocal(AUTH_KEY)?.user?.email || '';
 
@@ -106,6 +109,7 @@ export async function flush() {
   if (flushing || !signedIn()) return;
   flushing = true;
   clearTimeout(timer);
+  const before = saves;
   try {
     while (Object.keys(pending).length) {
       const path = Object.keys(pending)[0];
@@ -141,7 +145,19 @@ export async function flush() {
     timer = setTimeout(flush, wait);
   } finally {
     flushing = false;
+    if (saves > before) loadScores();
   }
+}
+
+// Scores are worked out in the database, so both people always see the same numbers.
+export async function loadScores() {
+  if (!signedIn()) return;
+  const whose = owner;
+  const { data, error } = await client.rpc('prep_board');
+  if (error || whose !== owner || JSON.stringify(data) === JSON.stringify(board)) return;
+  board = data;
+  keepCache();
+  onScores();
 }
 
 async function fetchAll() {
@@ -182,6 +198,7 @@ async function pull() {
     loaded = true;
     keepCache();
     if (!unsaved()) onStatus('');
+    loadScores();
     return changed;
   } catch (error) {
     if (error.auth) await client.auth.refreshSession();
@@ -210,6 +227,7 @@ export async function signIn(address, password) {
   }
   if (owner !== data.user.id) {
     server = empty();
+    board = null;
     loaded = false;
     owner = data.user.id;
   }
@@ -231,9 +249,11 @@ export async function signOut() {
 export function start(callbacks) {
   onChange = callbacks.onChange;
   onStatus = callbacks.onStatus;
+  onScores = callbacks.onScores;
   const cache = readLocal(CACHE_KEY);
   if (cache?.server && signedIn() && cache.owner === readLocal(AUTH_KEY)?.user?.id) {
     server = { ...empty(), ...cache.server };
+    board = cache.board || null;
     owner = cache.owner;
     loaded = true;
   }
@@ -242,6 +262,7 @@ export function start(callbacks) {
   client.auth.onAuthStateChange(event => {
     if (event !== 'SIGNED_OUT') return;
     server = empty();
+    board = null;
     loaded = false;
     writeLocal(CACHE_KEY, null);
     setTimeout(onChange);
