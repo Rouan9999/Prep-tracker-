@@ -15,6 +15,8 @@ import {
   setMeals,
   showsPhoto,
 } from './food.js';
+import { drawing } from './foodart.js';
+import { amount, eats, foodOf, foods, GROUPS, MOST, portion, search, sides } from './foods.js';
 import { addPhoto, dropPhoto, forgetPhotos, pic, sendPhotos } from './photos.js';
 import {
   doc,
@@ -260,6 +262,7 @@ const G = {
     '<path d="M4 8h3.500L9 5.500h6L16.500 8H20a1 1 0 011 1v9.500a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13.500" r="3.500"/>',
   board:
     '<path d="M7.500 4h9v5.500a4.500 4.500 0 01-9 0zM7.500 5.500H4.200c0 3 1 4.700 3.700 5M16.500 5.500h3.300c0 3-1 4.700-3.700 5M12 14v4M8.500 20.500h7"/>',
+  find: '<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5"/>',
 };
 const icon = n => `<svg class="g" viewBox="0 0 24 24" aria-hidden="true">${G[n]}</svg>`;
@@ -488,12 +491,14 @@ const lines = () => {
   const n = cfg().show ? gap(today(), cfg().show) : 0;
   return (why().lines || []).filter(x => n > 0 || !x.includes('{days}')).map(x => x.replace('{days}', n));
 };
-/* a small plate: the meal's photo, or a sign for the time of day */
+/* a small plate: the meal's photo, the food that was weighed, or a sign for the time of day */
 const dish = m =>
-  `<span class="dish">${m.img ? `<img data-img="${esc(m.img)}" ${pic(m.img) ? `src="${pic(m.img)}"` : ''} alt="">` : icon(KINDS[m.t] ? m.t : 'total')}</span>`;
+  `<span class="dish">${m.img ? `<img data-img="${esc(m.img)}" ${pic(m.img) ? `src="${pic(m.img)}"` : ''} alt="">` : foodOf(m) ? drawing(foodOf(m).art) : icon(KINDS[m.t] ? m.t : 'total')}</span>`;
 const mealName = m => m.name || KINDS[m.t] || 'Meal';
 const served = () => {
-  const a = meals(date);
+  /* one plate for each meal of the day, however many foods are in it */
+  const all = meals(date),
+    a = all.filter((m, i) => i === all.findIndex(x => x.t === m.t)).map(m => all.find(x => x.t === m.t && x.img) || m);
   return a.length
     ? `<button class="bare served" data-a="sheet" data-v="food" aria-label="See what you ate">${a.map(m => `<span>${dish(m)}${esc(KINDS[m.t] || 'Meal')}</span>`).join('')}</button>`
     : '';
@@ -972,6 +977,9 @@ const SHEETS = {
 };
 /* ---- food: the day's meals, and one sheet to log a saved meal, a new one, or the whole day ---- */
 let pane = '', // which way of logging is open
+  shelf = '', // the part of the food library that is open
+  wanted = '', // what is typed in its search
+  before = null, // the last food weighed: {date, t, at}
   meal = null, // the meal being typed: {as: 'new' | 'meal' | 'loose' | 'saved', id, t, name, kcal, p, c, f, img, keep}
   sorting = false, // saved meals open to change instead of being logged
   fresh = ''; // the meal that just landed in the list
@@ -1006,7 +1014,14 @@ SHEETS.food = () => {
       .join('')}</div></div>
 <button class="go big" data-a="sheet" data-v="eat">Log food</button>
 <div class="plates">${meals(date)
-      .map(x => row(esc(x.id), x, mealName(x), [x.name ? KINDS[x.t] : '', grams(x)].filter(Boolean).join('<br>')))
+      .map(x =>
+        row(
+          esc(x.id),
+          x,
+          mealName(x),
+          [x.name ? KINDS[x.t] : '', foodOf(x) ? amount(x.w) : '', grams(x)].filter(Boolean).join('<br>'),
+        ),
+      )
       .join(
         '',
       )}${rest ? row('loose', rest, under(rest) ? 'Off by your day total' : 'Logged as a total', grams(rest)) : ''}</div>
@@ -1016,15 +1031,22 @@ ${meals(date).length || rest ? '<p class="mute sm ctr" style="margin-top:18px">T
 /* the form for one meal, new or not */
 const shot = m =>
   `<label class="shot ${m.img ? 'has' : ''}"><span class="dish">${m.img ? `<img data-img="${esc(m.img)}" ${pic(m.img) ? `src="${pic(m.img)}"` : ''} alt="Your meal">` : `<span>${icon('camera')}Add a photo</span>`}</span><input type="file" accept="image/*" data-f="shot" aria-label="${m.img ? 'Change the photo' : 'Add a photo'}"></label>${m.img ? '<button class="plain unshoot" data-a="unshoot">Remove photo</button>' : ''}`;
-const mealForm = () => {
-  const m = meal,
-    n = worked(m);
-  return `${shot(m)}<div class="kinds">${Object.entries(KINDS)
+const kinds = m =>
+  `<div class="kinds">${Object.entries(KINDS)
     .map(
       ([k, n]) =>
         `<button class="${m.t === k ? 'on' : ''}" aria-pressed="${m.t === k}" data-a="mkind" data-v="${k}">${n}</button>`,
     )
-    .join('')}</div>
+    .join('')}</div>`;
+const keeper = m =>
+  m.as === 'saved' || saved().some(x => x.id === m.from)
+    ? ''
+    : `<div class="row keep"><span><b>Save this meal</b><br><span class="mute sm">Log it again in one tap</span></span><button class="tog" role="switch" aria-label="Save this meal" aria-checked="${!!m.keep}" data-a="keep"></button></div>`;
+const mealForm = () => {
+  if (foodOf(meal)) return weighForm();
+  const m = meal,
+    n = worked(m);
+  return `${shot(m)}${kinds(m)}
 <input class="txt named" data-m="name" aria-label="Name" value="${esc(m.name)}" placeholder="${m.as === 'saved' ? 'Name' : 'Name it, if you want'}" autocomplete="off" maxlength="60" enterkeyhint="next">
 <div class="nums"><div><input id="m-kcal" data-m="kcal" inputmode="numeric" autocomplete="off" value="${esc(m.kcal)}" placeholder="${n || 0}"><label for="m-kcal">calories</label></div>${FOOD.slice(
     1,
@@ -1044,7 +1066,85 @@ const mealForm = () => {
           .map(([q, n]) => `<button aria-pressed="${m.by === q}" data-a="amount" data-v="${q}">${n}</button>`)
           .join('')}</div>`
       : ''
-  }${m.as === 'saved' || saved().some(x => x.id === m.from) ? '' : `<div class="row keep"><span><b>Save this meal</b><br><span class="mute sm">Log it again in one tap</span></span><button class="tog" role="switch" aria-label="Save this meal" aria-checked="${!!m.keep}" data-a="keep"></button></div>`}`;
+  }${keeper(m)}`;
+};
+/* ---- the food library: pick a food, put it on the scale ---- */
+const SCALE = 'prep-scale';
+/* how this phone's owner weighs things: ounces or grams, and which foods with the peel on */
+const habits = () => {
+  try {
+    return JSON.parse(localStorage.getItem(SCALE)) || {};
+  } catch {
+    return {};
+  }
+};
+const learn = w => {
+  const h = habits();
+  try {
+    localStorage.setItem(SCALE, JSON.stringify({ u: w.u, whole: { ...h.whole, [w.id]: w.whole } }));
+  } catch {
+    // It asks again next time.
+  }
+};
+const lately = () => {
+  const seen = new Set();
+  for (let i = 0; i < 30 && seen.size < 12; i++)
+    for (const m of meals(add(today(), -i)).sort((a, b) => (b.at || 0) - (a.at || 0))) if (foodOf(m)) seen.add(m.w.id);
+  return [...seen].slice(0, 12).map(id => foodOf({ w: { id } }));
+};
+const weighing = x => ({
+  as: 'new',
+  /* the banana after the oats belongs to the same breakfast */
+  t:
+    before?.date === date && Date.now() - before.at < 20 * 6e4
+      ? before.t
+      : guess(date, date === today() && new Date(), true),
+  name: x.name,
+  w: { id: x.id, n: null, u: habits().u || 'oz', whole: !!x.waste && !!(habits().whole?.[x.id] ?? x.whole) },
+});
+const onShelf = () => {
+  const list = wanted.trim() ? search(wanted) : shelf === 'lately' ? lately() : foods.filter(x => x.group === shelf),
+    oz = (habits().u || 'oz') === 'oz';
+  return list.length
+    ? `<div class="menu shelf">${list.map(x => `<button class="bare" data-a="take" data-v="${x.id}"><span class="dish">${drawing(x.art)}</span><b>${esc(x.name)}</b><small>${oz ? `${Math.round(x.kcal * 0.283495)} cal/oz` : `${x.kcal} cal/100 g`}</small></button>`).join('')}</div>`
+    : `<div class="none"><span class="dish">${icon('food')}</span><p><b>Not in the library</b></p><p class="mute">Type its calories and macros in yourself</p><button data-a="named">Add “${esc(cap(wanted.trim()))}”</button></div>`;
+};
+const library = () =>
+  `<label class="find">${icon('find')}<input class="txt" id="find" type="search" data-f="find" aria-label="Search foods" placeholder="Search ${foods.length} foods" value="${esc(wanted)}" autocomplete="off" autocorrect="off" enterkeyhint="search" maxlength="40"></label>
+<div class="shelves" role="group" aria-label="Kind of food" ${wanted.trim() ? 'hidden' : ''}>${[
+    ...(lately().length ? [['lately', 'Lately']] : []),
+    ...Object.entries(GROUPS),
+  ]
+    .map(
+      ([k, n]) =>
+        `<button class="${shelf === k ? 'on' : ''}" aria-pressed="${shelf === k}" data-a="shelf" data-v="${k}">${n}</button>`,
+    )
+    .join('')}</div><div id="found">${onShelf()}</div>`;
+/* what the number on the scale comes to */
+const net = w => {
+  const x = foodOf({ w }),
+    g = w.n && eats(w);
+  return !g || !x.waste || !w.whole
+    ? ''
+    : `${w.u === 'oz' ? `${one(g / 28.3495)} oz` : `${Math.round(g)} g`} of that is food, the rest is ${esc(x.part)}`;
+};
+const weighForm = () => {
+  const m = meal,
+    x = foodOf(m),
+    s = sides(x);
+  return `<div class="scale"><span class="dish">${drawing(x.art)}</span><div class="pan"></div><div class="base"><label for="w-n">How much does it weigh?</label><div class="read"><input id="w-n" data-f="weigh" inputmode="decimal" autocomplete="off" value="${esc(m.w.n)}" placeholder="0" maxlength="7"><div class="sw" role="group" aria-label="Unit">${[
+    'oz',
+    'g',
+  ]
+    .map(u => `<button aria-pressed="${m.w.u === u}" data-a="unit" data-v="${u}">${u}</button>`)
+    .join(
+      '',
+    )}</div></div></div></div>${s ? `<div class="sw sides" role="group" aria-label="How you weighed it">${s.map((n, i) => `<button aria-pressed="${m.w.whole === !i}" data-a="side" data-v="${i ? 0 : 1}">${n}</button>`).join('')}</div>` : ''}<p class="mute sm ctr" id="w-net">${net(m.w)}</p>
+<div class="yield" aria-live="polite">${FOOD.map(([k, n, u]) => `<p><b id="w-${k}">${N(m[k] || 0)}${k === 'kcal' ? '' : u}</b>${n.toLowerCase()}</p>`).join('')}</div>${kinds(m)}${keeper(m)}`;
+};
+const onScale = () => {
+  Object.assign(meal, portion(meal.w));
+  holdDraft();
 };
 SHEETS.eat = () => {
   const mine = savedFor(guess(date, date === today() && new Date())),
@@ -1054,19 +1154,22 @@ SHEETS.eat = () => {
     sums = added(date),
     many = meals(date).length;
   const body =
-    pane === 'new'
-      ? `${mealForm()}<button class="go big" data-a="eaten">Log ${(KINDS[meal.t] || 'meal').toLowerCase()}</button>`
-      : pane === 'total'
-        ? `<p class="mute" style="margin:18px 0 14px">${many ? `Everything you ate, the ${many === 1 ? 'meal' : `${many} meals`} you logged included${sums.kcal ? ` (${N(sums.kcal)} cal)` : ''}. Nothing gets counted twice.` : 'Everything you ate today, all at once'}</p>${FOOD.map(([f, n, u]) => `<div class="f"><label for="f-${f}"><b>${n}</b><br><span class="mute sm" id="l-${f}">${against(v[f], m[f], u)}</span></label><input id="f-${f}" inputmode="numeric" autocomplete="off" data-food="${f}" data-goal="${esc(m[f])}" data-un="${u}" value="${esc(v[f])}" placeholder="0"></div>`).join('')}<button class="go big" style="margin-top:10px" data-a="close">Save</button>`
-        : `${
-            mine.length
-              ? `${sorting ? '<p class="mute ctr" style="margin-top:20px">Tap the one you want to change</p>' : ''}<div class="menu ${sorting ? 'open' : ''}">${mine.map(x => `<button class="bare" data-a="${sorting ? 'fix' : 'again'}" data-v="${esc(x.id)}">${dish(x)}<b>${esc(mealName(x))}</b><small>${has(x.kcal) ? N(x.kcal) + ' cal' : ''}${has(x.p) ? `<br>${N(x.p)} g protein` : ''}</small></button>`).join('')}</div><button class="plain" style="width:100%;margin-top:10px" data-a="sorting">${sorting ? 'Done' : 'Change saved meals'}</button>`
-              : `<div class="none"><span class="dish">${icon('food')}</span><p><b>No saved meals yet</b></p><p class="mute">Log a new meal and turn on Save this meal. After that it’s one tap.</p><button data-a="pane" data-v="new">New meal</button></div>`
-          }${plans.length ? `<h2 style="margin:30px 0 6px;font-size:20px">From your plan</h2>${plans.map((x, i) => `<div class="meal row"><span><b>${esc(x.name)}</b><br><span class="mute">${esc(x.what)}</span><br><span class="sm">${N(worked(x) || 0)} cal, ${esc(x.p)} g protein</span></span><button class="plus" data-a="planned" data-v="${i}" aria-label="Log ${esc(x.name)}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>`).join('')}` : ''}`;
+    pane === 'new' || (pane === 'foods' && foodOf(meal))
+      ? `${pane === 'foods' ? `<div class="row got"><button class="plain" data-a="shelves">${chev(0)}Foods</button><h3>${esc(meal.name)}</h3></div>` : ''}${mealForm()}<button class="go big" data-a="eaten">Log ${(KINDS[meal.t] || 'meal').toLowerCase()}</button>`
+      : pane === 'foods'
+        ? library()
+        : pane === 'total'
+          ? `<p class="mute" style="margin:18px 0 14px">${many ? `Everything you ate, the ${many === 1 ? 'meal' : `${many} meals`} you logged included${sums.kcal ? ` (${N(sums.kcal)} cal)` : ''}. Nothing gets counted twice.` : 'Everything you ate today, all at once'}</p>${FOOD.map(([f, n, u]) => `<div class="f"><label for="f-${f}"><b>${n}</b><br><span class="mute sm" id="l-${f}">${against(v[f], m[f], u)}</span></label><input id="f-${f}" inputmode="numeric" autocomplete="off" data-food="${f}" data-goal="${esc(m[f])}" data-un="${u}" value="${esc(v[f])}" placeholder="0"></div>`).join('')}<button class="go big" style="margin-top:10px" data-a="close">Save</button>`
+          : `${
+              mine.length
+                ? `${sorting ? '<p class="mute ctr" style="margin-top:20px">Tap the one you want to change</p>' : ''}<div class="menu ${sorting ? 'open' : ''}">${mine.map(x => `<button class="bare" data-a="${sorting ? 'fix' : 'again'}" data-v="${esc(x.id)}">${dish(x)}<b>${esc(mealName(x))}</b><small>${has(x.kcal) ? N(x.kcal) + ' cal' : ''}${has(x.p) ? `<br>${N(x.p)} g protein` : ''}</small></button>`).join('')}</div><button class="plain" style="width:100%;margin-top:10px" data-a="sorting">${sorting ? 'Done' : 'Change saved meals'}</button>`
+                : `<div class="none"><span class="dish">${icon('food')}</span><p><b>No saved meals yet</b></p><p class="mute">Log a new meal and turn on Save this meal. After that it’s one tap.</p><button data-a="pane" data-v="new">New meal</button></div>`
+            }${plans.length ? `<h2 style="margin:30px 0 6px;font-size:20px">From your plan</h2>${plans.map((x, i) => `<div class="meal row"><span><b>${esc(x.name)}</b><br><span class="mute">${esc(x.what)}</span><br><span class="sm">${N(worked(x) || 0)} cal, ${esc(x.p)} g protein</span></span><button class="plus" data-a="planned" data-v="${i}" aria-label="Log ${esc(x.name)}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>`).join('')}` : ''}`;
   return [
     'Log food',
     `<div class="sw" style="margin-top:14px">${[
       ['saved', 'Saved'],
+      ['foods', 'Foods'],
       ['new', 'New meal'],
       ['total', 'Day total'],
     ]
@@ -1075,7 +1178,13 @@ SHEETS.eat = () => {
   ];
 };
 SHEETS.meal = () => [
-  meal.as === 'saved' ? 'Saved meal' : meal.as === 'loose' ? 'Logged as a total' : 'Change meal',
+  meal.as === 'saved'
+    ? 'Saved meal'
+    : meal.as === 'loose'
+      ? 'Logged as a total'
+      : foodOf(meal)
+        ? esc(meal.name)
+        : 'Change meal',
   `${meal.as === 'loose' ? '<p class="mute" style="margin-top:8px">Save it as a meal, or take it out if you’re logging those meals one by one</p>' : ''}${mealForm()}<button class="go big" data-a="eaten">Save</button><button class="plain" style="width:100%;margin-top:8px" data-a="uneat">${meal.as === 'saved' ? 'Delete saved meal' : 'Take it out'}</button>`,
 ];
 /* A half-typed meal survives the phone closing the app, such as while looking up its calories somewhere else */
@@ -1114,6 +1223,7 @@ const plain = m => ({
   c: m.c ?? null,
   f: m.f ?? null,
   img: m.img || null,
+  ...(foodOf(m) ? { w: m.w } : {}),
 });
 const logMeal = m => {
   fresh = newId();
@@ -1209,7 +1319,7 @@ const checkIn = () => {
           meals(d).some(x => x.name) &&
             `ate: ${meals(d)
               .filter(x => x.name)
-              .map(x => x.name)
+              .map(x => x.name + (foodOf(x) ? ` (${amount(x.w)})` : ''))
               .join(', ')}`,
           has(v.steps) && `${N(v.steps)} steps`,
           v.cardio?.done &&
@@ -1291,10 +1401,11 @@ const loadAnswer = () => {
 };
 const drawSheet = focus => {
   const open = !focus && $('#sheet .sh'),
-    y = open && open.dataset.k === sheet + pane ? open.scrollTop : 0,
+    key = sheet + pane + (meal?.w?.id || ''),
+    y = open && open.dataset.k === key ? open.scrollTop : 0,
     [t, h] = SHEETS[sheet]();
   $('#sheet').innerHTML =
-    `<div class="sh ${sheet === 'add' || sheet === 'day' ? 'low' : ''} ${open ? 'still' : ''}" data-k="${sheet + pane}" role="dialog" aria-modal="true" aria-label="${t}"><div class="row"><h2>${t}${date === today() || ['workout', 'day', 'meals', 'why', 'coach'].includes(sheet) ? '' : ', ' + fmt(date)}</h2><button class="plain" data-a="close">Close</button></div>${h}</div>`;
+    `<div class="sh ${sheet === 'add' || sheet === 'day' ? 'low' : ''} ${open ? 'still' : ''}" data-k="${key}" role="dialog" aria-modal="true" aria-label="${t}"><div class="row"><h2>${t}${date === today() || ['workout', 'day', 'meals', 'why', 'coach'].includes(sheet) ? '' : ', ' + fmt(date)}</h2><button class="plain" data-a="close">Close</button></div>${h}</div>`;
   $('#sheet').hidden = false;
   $('#sheet .sh').scrollTop = y;
   drawFigures($('#sheet'));
@@ -2018,6 +2129,18 @@ shell.addEventListener('input', ev => {
       }
       holdDraft();
     }
+  } else if (f === 'find') {
+    wanted = t.value;
+    $('.shelves').hidden = !!wanted.trim();
+    $('#found').innerHTML = onShelf();
+  } else if (f === 'weigh') {
+    v = num(t.value);
+    if (!bad(Number.isNaN(v) || v > MOST[meal.w.u])) {
+      meal.w.n = v;
+      onScale();
+      for (const [k, , u] of FOOD) $('#w-' + k).textContent = N(meal[k] || 0) + (k === 'kcal' ? '' : u);
+      $('#w-net').textContent = net(meal.w);
+    }
   } else if (f === 'weight') {
     v = num(t.value);
     if (!bad(v !== null && !(v >= 80 && v <= 500))) put({ weight: v });
@@ -2210,11 +2333,51 @@ document.addEventListener('click', ev => {
     return;
   }
   if (a === 'pane') {
-    if (pane === 'new' && !started(meal)) meal = null;
+    if ((pane === 'new' && !started(meal)) || foodOf(meal)) letGo();
     pane = v;
     sorting = false;
+    wanted = '';
     if (v === 'new') meal ??= heldDraft() || blank();
     drawSheet();
+    return;
+  }
+  if (a === 'shelf') {
+    shelf = v;
+    $('#found').innerHTML = onShelf();
+    for (const x of document.querySelectorAll('.shelves button')) {
+      x.classList.toggle('on', x === b);
+      x.setAttribute('aria-pressed', x === b);
+    }
+    return;
+  }
+  if (a === 'take') {
+    if (meal) letGo();
+    meal = weighing(foodOf({ w: { id: v } }));
+    drawSheet();
+    $('#w-n').focus();
+    return;
+  }
+  if (a === 'shelves') {
+    letGo();
+    drawSheet();
+    return;
+  }
+  if (a === 'named') {
+    if (meal) letGo();
+    meal = { ...blank(), name: cap(wanted.trim()) };
+    pane = 'new';
+    holdDraft();
+    drawSheet();
+    return;
+  }
+  if (a === 'unit' || a === 'side') {
+    if (a === 'unit') meal.w.u = v;
+    else meal.w.whole = v === '1';
+    if (meal.w.n > MOST[meal.w.u]) meal.w.n = null;
+    learn(meal.w);
+    onScale();
+    drawSheet();
+    if (!meal.w.n) $('#w-n').focus();
     return;
   }
   if (a === 'mkind') {
@@ -2259,6 +2422,7 @@ document.addEventListener('click', ev => {
       return;
     }
     meal = { ...x, as: a === 'fix' ? 'saved' : v === 'loose' ? 'loose' : 'meal' };
+    if (x.w) meal.w = { ...x.w };
     if (v === 'loose') meal.t = guess(date, date === today() && new Date());
     if (a === 'meal' && v !== 'loose') Object.assign(meal, { was: { ...x }, by: 1 });
     sheet = 'meal';
@@ -2270,8 +2434,8 @@ document.addEventListener('click', ev => {
       now = Date.now(),
       had = meals(date).some(m => m.t === x.t);
     keepMeal(id, { used: now });
-    /* a second one of the same kind is probably for another time of day */
-    logMeal({ ...x, t: had ? guess(date, date === today() && new Date()) : x.t, from: id });
+    /* a second one of the same kind is probably for another time of day, but not a snack or one more part of a meal */
+    logMeal({ ...x, t: had && x.t !== 'snack' && !x.w ? guess(date, date === today() && new Date()) : x.t, from: id });
     toFood();
     return;
   }
@@ -2286,8 +2450,10 @@ document.addEventListener('click', ev => {
   if (a === 'eaten') {
     const m = meal,
       x = plain(m);
-    if ($('#sheet [data-m][aria-invalid]')) {
-      $('#sheet [data-m][aria-invalid]').focus();
+    const wrong = $('#sheet :is([data-m],#w-n)[aria-invalid]') || (foodOf(m) && !m.w.n && $('#w-n'));
+    if (wrong) {
+      wrong.setAttribute('aria-invalid', 'true');
+      wrong.focus();
       return;
     }
     if (!has(x.kcal)) {
@@ -2307,6 +2473,10 @@ document.addEventListener('click', ev => {
       }
       setMeals(date, { [id]: { ...x, from, at: m.at || now } }, m.as === 'loose' ? null : undefined);
     }
+    if (foodOf(m)) {
+      learn(m.w);
+      if (m.as === 'new') before = { date, t: m.t, at: Date.now() };
+    } else if (m.as === 'new') before = null;
     letGo();
     tidy(old);
     if (m.as === 'saved') {
@@ -2335,7 +2505,18 @@ document.addEventListener('click', ev => {
     if (v === 'eat') {
       meal = heldDraft();
       sorting = false;
-      pane = !meal && saved().length ? 'saved' : 'new';
+      wanted = '';
+      shelf = lately().length > 3 ? 'lately' : 'fruit';
+      /* adding one food after another stays in the library */
+      pane = meal
+        ? foodOf(meal)
+          ? 'foods'
+          : 'new'
+        : before?.date === date
+          ? 'foods'
+          : saved().length
+            ? 'saved'
+            : 'new';
       meal ??= pane === 'new' ? blank() : null;
     }
     sheet = v;
@@ -2620,7 +2801,10 @@ view?.addEventListener('scroll', fit);
 tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 start({
   onChange: () => {
-    if (!signedIn()) forgetPhotos();
+    if (!signedIn()) {
+      forgetPhotos();
+      localStorage.removeItem(SCALE);
+    }
     render(!signedIn() || !!$('#login'));
   },
   onStatus: say,

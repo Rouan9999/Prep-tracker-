@@ -3095,6 +3095,172 @@ button.unshoot {
   margin-bottom: 22px;
 }
 
+/* the food library, and the scale a food is weighed on */
+.find {
+  position: relative;
+  display: block;
+  margin-top: 16px;
+}
+.find .g {
+  position: absolute;
+  inset: 0 auto 0 15px;
+  margin: auto;
+  width: 20px;
+  height: 20px;
+  color: var(--mute);
+  pointer-events: none;
+}
+.find .txt {
+  appearance: none;
+  min-height: 52px;
+  border-radius: 26px;
+  padding-inline: 44px 16px;
+}
+.shelves {
+  display: flex;
+  gap: 8px;
+  margin: 14px -24px 0;
+  padding: 2px 24px 10px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.shelves[hidden] {
+  display: none;
+}
+.shelves::-webkit-scrollbar {
+  display: none;
+}
+.shelves button {
+  flex: none;
+  padding-inline: 16px;
+  font-size: 15px;
+}
+.menu.shelf {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px 10px;
+  margin-top: 16px;
+}
+.menu.shelf button {
+  --d: 88px;
+}
+.menu.shelf b {
+  margin-top: 11px;
+  font-size: 15px;
+}
+.dish .fd {
+  width: 66%;
+  height: 66%;
+  overflow: visible;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.28));
+}
+.got {
+  justify-content: flex-start;
+  gap: 6px;
+  margin-top: 12px;
+}
+.got button {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 0 10px;
+  color: var(--mute);
+}
+.got h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.scale {
+  --d: 104px;
+  display: grid;
+  justify-items: center;
+  margin-top: 14px;
+}
+.scale .dish {
+  z-index: 1;
+}
+.scale .pan {
+  width: 74%;
+  height: 13px;
+  margin-top: -7px;
+  border-radius: 7px;
+  background: linear-gradient(var(--b1), var(--b2));
+  box-shadow:
+    inset 0 1px 1px oklch(var(--w) / var(--wa)),
+    0 3px 5px oklch(var(--l) / calc(0.2 * var(--la)));
+}
+.scale .base {
+  width: 100%;
+  margin-top: 3px;
+  padding: 14px 16px 16px;
+  border-radius: 24px 24px 30px 30px;
+  background: linear-gradient(170deg, var(--b1), var(--b2) 90%);
+  box-shadow:
+    inset 0 1px 1px oklch(var(--w) / var(--wa)),
+    0 3px 5px oklch(var(--l) / calc(0.12 * var(--la))),
+    0 16px 24px -8px oklch(var(--l) / calc(0.28 * var(--la)));
+}
+.scale label {
+  display: block;
+  margin-bottom: 10px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 650;
+}
+.read {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px;
+  align-items: center;
+  gap: 12px;
+}
+.read input {
+  width: 100%;
+  height: 74px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--key);
+  box-shadow: var(--s0);
+  text-align: center;
+  font-size: 48px;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  caret-color: var(--mark);
+}
+.read input::placeholder {
+  color: var(--off);
+}
+.sides {
+  margin-top: 18px;
+}
+#w-net {
+  min-height: 19px;
+  margin-top: 10px;
+}
+.yield {
+  display: grid;
+  grid-template-columns: 1.25fr repeat(3, 1fr);
+  align-items: end;
+  margin: 12px 0 22px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--mute);
+}
+.yield b {
+  display: block;
+  font-size: 25px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+.yield p:first-child b {
+  font-size: 36px;
+}
+.yield + .kinds {
+  margin-bottom: 20px;
+}
+
 /* settings: the days cardio is on */
 .dows {
   display: grid;

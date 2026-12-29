@@ -43,8 +43,9 @@ export const setMeals = (d, patch, rest = loose(d)) => {
   save('days/' + d, { date: d, food, meals: patch });
 };
 
-/* what this meal probably is: by the clock today, or the first one missing on a day gone by */
-export const guess = (d, now) => {
+/* What this meal probably is: by the clock today, or the first one missing on a day gone by.
+   A second one of a kind is taken for a snack, unless it's one more part of the same meal. */
+export const guess = (d, now, part) => {
   const had = new Set(meals(d).map(m => m.t)),
     h = now && now.getHours() + now.getMinutes() / 60,
     k = now
@@ -56,7 +57,7 @@ export const guess = (d, now) => {
             ? 'dinner'
             : 'snack'
       : ['breakfast', 'lunch', 'dinner'].find(k => !had.has(k)) || 'snack';
-  return had.has(k) ? 'snack' : k;
+  return had.has(k) && !part ? 'snack' : k;
 };
 
 /* ---- saved meals ---- */
