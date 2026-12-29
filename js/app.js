@@ -19,7 +19,9 @@ import { drawing } from './foodart.js';
 import { amount, eats, foodOf, foods, GROUPS, MOST, portion, search, sides } from './foods.js';
 import { fuel } from './fuel.js';
 import { canHelp, findMoves, helped, inPlace, keyOf, KITS, nice, PLACES, shelfOf, standIns } from './moves.js';
+import { closeLens, openCamera, openViewer } from './lens.js';
 import { addPhoto, dropPhoto, forgetPhotos, pic, sendPhotos } from './photos.js';
+import { addShot, dropShot, forgetShots, sendShots, shot as daily } from './shots.js';
 import {
   doc,
   email,
@@ -87,7 +89,7 @@ const say = t => {
 };
 
 /* ---- state ---- */
-const TABS = ['today', 'workout', 'progress', 'plan', 'setup', 'why', 'board'];
+const TABS = ['today', 'workout', 'progress', 'plan', 'setup', 'why', 'board', 'shots'];
 let tab = 'today',
   date = today(),
   seen = today(),
@@ -596,6 +598,7 @@ function vToday() {
     .join('')}</div>${backTo()}
 <div class="scene"><div class="peaks"></div><svg id="hero" data-a="tab" data-v="progress" role="img" aria-label="Your weight as a slope down to stage weight on show day. Every weigh-in is listed under Progress."></svg><button class="bare ${has(v.weight) ? '' : 'no'}" data-a="sheet" data-v="weight" aria-label="${has(v.weight) ? `Weight ${v.weight} pounds. Change it` : 'Log this morning’s weight'}"><b>${esc(has(v.weight) ? one(v.weight) : last ? one(last.w) : '0.0')}<span>lb</span></b><small>${under}</small></button></div>
 <div class="ground">
+${vShot()}
 ${
   mt
     ? `<section><div class="line"><div><h2>Food</h2><p class="mute">${w ? 'High carb day' : 'Lower carb day'}</p></div>${plus('eat', 'Log food')}</div>
@@ -633,11 +636,72 @@ ${vWater()}
           .join('')}</div>`
       : '<p class="mute">Add them in settings.</p>'
   }</section>
-<section><div class="line"><div><h2>Check-in note</h2><p class="mute" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(v.note) || 'Sleep, hunger, energy'}</p></div>${plus('note', v.note ? 'Edit the note' : 'Add a note')}</div></section>
+${vFeel()}
 ${vsLine()}
 ${ls.length ? `<section><button class="say" data-a="tab" data-v="why">${esc(ls[D(today()).getDate() % ls.length])}<small>Don’t fold</small></button></section>` : ''}
 </div>`;
 }
+/* a photo of yourself every day, from the first one on, so the whole prep can be played back at the end */
+const shotDays = () => ids('days').filter(d => day(d).shot);
+const print = d =>
+  `<img data-small="${esc(day(d).shot)}" ${daily('small', day(d).shot) ? `src="${daily('small', day(d).shot)}"` : ''} alt="">`;
+const vShot = () => {
+  const all = shotDays(),
+    mine = day(date).shot,
+    n = all.indexOf(date) + 1,
+    pile = all.filter(d => d <= date).slice(-3);
+  return `<section class="line shots"><button class="bare" data-a="${all.length ? 'tab' : 'snap'}" data-v="${all.length ? 'shots' : date}"><b>Daily photo</b><br><span class="mute">${mine ? `Photo ${n} of your prep` : all.length ? 'Same spot, same light' : 'One a day. It’s a video by the end.'}</span></button>${pile.length ? `<button class="bare pile" data-a="tab" data-v="shots" aria-label="See your daily photos">${pile.map(d => `<i>${print(d)}</i>`).join('')}</button>` : ''}${mine ? '' : `<button class="plus" data-a="snap" data-v="${date}" aria-label="Take a photo">${icon('camera')}</button>`}</section>`;
+};
+function vShots() {
+  const all = shotDays(),
+    t = today(),
+    first = all[0] || t,
+    days = Array.from({ length: gap(first, t) + 1 }, (_, i) => add(t, -i));
+  return `${top_('Daily photos', all.length ? `${all.length} of ${days.length} ${days.length === 1 ? 'day' : 'days'} so far` : 'One a day, all prep long')}
+<div class="ground"><section>${
+    all.length
+      ? `<div class="wall">${days
+          .map(d => {
+            const w = day(d).weight,
+              name = fmt(d, { month: 'short', day: 'numeric' });
+            return day(d).shot
+              ? `<button class="bare" data-a="look" data-v="${d}" aria-label="Photo from ${name}"><i>${print(d)}</i><b>${name}</b><small>${has(w) ? one(w) + ' lb' : ''}</small></button>`
+              : `<button class="bare gone" data-a="snap" data-v="${d}" aria-label="Add a photo for ${name}"><i>${icon('camera')}</i><b>${name}</b><small>${d === t ? 'Not yet' : 'Missed'}</small></button>`;
+          })
+          .join('')}</div>`
+      : `<div class="wall blank">${'<div><i></i></div>'.repeat(6)}</div><p class="mute ctr" style="margin-top:28px">Prop your phone in the same place every morning. The camera lays your last photo over the screen so you can line up with it, and by show day you’ve got the whole change on video.</p>`
+  }<p class="mute ctr sm" style="margin-top:34px">Only you can see these.</p></section></div>`;
+}
+const takeShot = d => {
+  const others = shotDays().filter(x => x !== d),
+    before = others.filter(x => x < d).pop() || others[0],
+    lines = before ? [{ name: 'last photo', id: day(before).shot }] : [];
+  if (others[0] && others[0] !== before) lines.push({ name: 'day 1', id: day(others[0]).shot });
+  openCamera({
+    title: d === today() ? 'Daily photo' : fmt(d, { month: 'long', day: 'numeric' }),
+    tip: lines.length ? 'Line yourself up with your last photo' : 'Prop your phone up and fit your whole body in',
+    lines,
+    async done(frame) {
+      const old = day(d).shot,
+        id = await addShot(frame, d);
+      save('days/' + d, { date: d, shot: id });
+      if (old) dropShot(old);
+      render(true);
+    },
+  });
+};
+const FEEL = [
+  ['Rough', 'M8.200 16.300c1.400-2.300 6.200-2.300 7.600 0'],
+  ['Low', 'M8.700 15.800c1.300-1.100 5.300-1.100 6.600 0'],
+  ['OK', 'M8.700 15.200h6.600'],
+  ['Good', 'M8.300 14.300c1.500 1.900 5.900 1.900 7.400 0'],
+  ['Great', 'M7.800 13.600c.800 4.200 7.600 4.200 8.400 0z'],
+];
+const vFeel = () => {
+  const v = day(date),
+    f = FEEL[v.feel - 1];
+  return `<section><h2>How do you feel?</h2><p class="mute">${f ? f[0] : 'Tap one'}</p><div class="feel" role="group" aria-label="How do you feel?">${FEEL.map(([n, m], i) => `<button class="bare" aria-pressed="${v.feel === i + 1}" aria-label="${n}" data-a="feel" data-v="${i + 1}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.300v1.200M15 9.300v1.200"/><path d="${m}"/></svg></button>`).join('')}</div><button class="bare line jot" data-a="sheet" data-v="note"><span class="mute">${esc(v.note) || 'Add a note: sleep, hunger, energy'}</span>${icon('note')}</button></section>`;
+};
 /* for the moment before going off plan. The words are the owner's, kept with their data (plan/why) */
 let hit = 0;
 function vWhy() {
@@ -980,7 +1044,7 @@ const SHEETS = {
         `<button data-a="${a}" data-v="${k}">${icon(k === 'eat' ? 'food' : k)}<span>${n}<small>${s}</small></span></button>`;
     return [
       'Log',
-      `<div class="tiles">${t('weight', 'Weight', has(v.weight) ? one(v.weight) + ' lb' : 'Not yet')}${t('eat', 'Food', has(v.food?.kcal) ? N(v.food.kcal) + ' cal' : 'Not yet')}${t('water', 'Water', v.water ? N(v.water) + ' oz' : 'Not yet')}${t('steps', 'Steps', has(v.steps) ? N(v.steps) : 'Not yet')}${t('cardio', 'Cardio', v.cardio?.done ? 'Done' : 'Not yet')}${t('workout', 'Workout', esc(l.done ? 'Done' : w ? w.title : 'Rest day'), 'tab')}${t('note', 'Note', v.note ? 'Added' : 'Not yet')}${t('why', 'Don’t fold', 'Why you started', 'tab')}</div>`,
+      `<div class="tiles">${t('weight', 'Weight', has(v.weight) ? one(v.weight) + ' lb' : 'Not yet')}${t('eat', 'Food', has(v.food?.kcal) ? N(v.food.kcal) + ' cal' : 'Not yet')}${t('water', 'Water', v.water ? N(v.water) + ' oz' : 'Not yet')}${t('steps', 'Steps', has(v.steps) ? N(v.steps) : 'Not yet')}${t('cardio', 'Cardio', v.cardio?.done ? 'Done' : 'Not yet')}${t('workout', 'Workout', esc(l.done ? 'Done' : w ? w.title : 'Rest day'), 'tab')}${t('camera', 'Daily photo', v.shot ? 'Taken' : 'Not yet', 'snap')}${t('why', 'Don’t fold', 'Why you started', 'tab')}</div>`,
     ];
   },
   weight() {
@@ -1575,6 +1639,7 @@ const checkIn = () => {
           l.done
             ? `${l.title || 'workout'} done${l.rating ? `, felt ${l.rating}/10` : ''}`
             : w && d < t && `${w.title} ${logged(l) ? 'partly done' : 'missed'}`,
+          v.feel && `felt ${v.feel} of 5`,
           v.note && `note: ${v.note}`,
           l.note && `workout note: ${l.note}`,
         ]
@@ -2284,6 +2349,7 @@ function render(force) {
   }
   shell.classList.toggle('out', !signedIn());
   if (!signedIn()) {
+    closeLens();
     closeSheet();
     if (!$('#login')) app.innerHTML = vLogin();
     return;
@@ -2305,6 +2371,7 @@ function render(force) {
     setup: vSetup,
     why: vWhy,
     board: vBoard,
+    shots: vShots,
   }[tab]();
   for (const i of open) {
     const e = document.getElementById(i);
@@ -2317,7 +2384,9 @@ function render(force) {
         ? startBar()
         : tab === 'why'
           ? '<div class="duo"><button class="big" data-a="hit">Hit me again</button><button class="go big" data-a="tab" data-v="today">Back on plan</button></div>'
-          : '';
+          : tab === 'shots' && !day(today()).shot
+            ? `<button class="go cta" data-a="snap" data-v="${today()}"><span><b>Today’s photo</b><small>Same spot, same light</small></span><span>${icon('camera')}</span></button>`
+            : '';
   $('#dock').classList.toggle('solo', tab === 'why');
   shell.classList.toggle('flat', !app.querySelector('.scene,.stage,#chart'));
   app.className = app.querySelector('.ground') ? 'p' : '';
@@ -2975,6 +3044,40 @@ document.addEventListener('click', ev => {
     setLook({ snow: !look().snow });
     return;
   }
+  if (a === 'snap') {
+    closeSheet();
+    takeShot(v === 'camera' ? date : v);
+    return;
+  }
+  if (a === 'look') {
+    const c = cfg();
+    openViewer({
+      at: v,
+      days: shotDays().map(d => ({
+        day: d,
+        id: day(d).shot,
+        name: fmt(d, { weekday: 'short', month: 'short', day: 'numeric' }),
+        more: [
+          has(day(d).weight) && one(day(d).weight) + ' lb',
+          c.show && c.show >= d && (c.show === d ? 'Show day' : `${gap(d, c.show)} days out`),
+        ]
+          .filter(Boolean)
+          .join(', '),
+      })),
+      retake: takeShot,
+      remove(x) {
+        save('days/' + x.day, { date: x.day, shot: null });
+        dropShot(x.id);
+        render(true);
+      },
+    });
+    return;
+  }
+  if (a === 'feel') {
+    save('days/' + date, { date, feel: day(date).feel === +v ? null : +v });
+    render(true);
+    return;
+  }
   if (a === 'hit') {
     hit++;
     render(true);
@@ -2982,8 +3085,8 @@ document.addEventListener('click', ev => {
   }
   if (a === 'signout') {
     b.disabled = true;
-    sendPhotos()
-      .then(left => (left ? 'A photo isn’t saved yet. Connect to the internet, then try again.' : signOut()))
+    Promise.all([sendPhotos(), sendShots()])
+      .then(([a, b]) => (a || b ? 'A photo isn’t saved yet. Connect to the internet, then try again.' : signOut()))
       .then(why => {
         b.disabled = false;
         if (why) say(why);
@@ -3126,9 +3229,12 @@ $('#sheet').addEventListener('pointerdown', e => {
   if (e.target.id === 'sheet') closeSheet();
 });
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeSheet();
+  if (e.key === 'Escape' && !closeLens()) closeSheet();
 });
-addEventListener('hashchange', () => go(location.hash.slice(1)));
+addEventListener('hashchange', () => {
+  closeLens();
+  go(location.hash.slice(1));
+});
 document.addEventListener('visibilitychange', () => {
   const t = today();
   if (document.hidden || t === seen) return;
@@ -3191,6 +3297,7 @@ start({
   onChange: () => {
     if (!signedIn()) {
       forgetPhotos();
+      forgetShots();
       localStorage.removeItem(SCALE);
     }
     render(!signedIn() || !!$('#login'));
@@ -3207,9 +3314,13 @@ start({
   },
 });
 render(true);
-sendPhotos();
-addEventListener('online', sendPhotos);
-document.addEventListener('visibilitychange', () => document.hidden || sendPhotos());
+const sendAll = () => {
+  sendPhotos();
+  sendShots();
+};
+sendAll();
+addEventListener('online', sendAll);
+document.addEventListener('visibilitychange', () => document.hidden || sendAll());
 
 /* open instantly and offline; when a new version arrives, switch to it once nothing is being typed */
 if ('serviceWorker' in navigator) {

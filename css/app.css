@@ -3516,3 +3516,403 @@ button.fuel {
   height: 20px;
   opacity: 0.75;
 }
+
+/* ---- daily photos: a wall of prints, and the dark room they are taken and looked at in ---- */
+.shots b {
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.pile {
+  display: flex;
+  flex: none;
+  margin-inline-start: auto;
+}
+button.pile {
+  border-radius: 0;
+  overflow: visible;
+}
+.pile i,
+.wall i {
+  display: block;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: var(--key);
+  box-shadow: var(--s1);
+}
+.pile i {
+  width: 36px;
+  border-radius: 9px;
+  rotate: -5deg;
+}
+.pile i + i {
+  margin-inline-start: -17px;
+  rotate: 1deg;
+}
+.pile i + i + i {
+  rotate: 7deg;
+}
+.pile i:only-child {
+  rotate: 4deg;
+}
+.pile img,
+.wall img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pile img:not([src]),
+.wall img:not([src]) {
+  visibility: hidden;
+}
+.wall {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 26px 14px;
+  margin-inline: -6px;
+}
+.wall button {
+  display: block;
+  overflow: visible;
+}
+.wall i {
+  border-radius: 18px;
+  box-shadow: var(--s2);
+}
+.wall b,
+.wall small {
+  display: block;
+  padding-inline: 5px;
+}
+.wall b {
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 750;
+}
+.wall small {
+  min-height: 1.4em;
+  font-size: 13.5px;
+  color: var(--mute);
+}
+.wall .gone i,
+.wall.blank i {
+  display: grid;
+  place-items: center;
+  background: var(--dent);
+  box-shadow: var(--s0);
+}
+.wall .gone .g {
+  width: 24px;
+  height: 24px;
+  stroke: var(--mute);
+  opacity: 0.75;
+}
+.wall .gone b {
+  font-weight: 600;
+  color: var(--mute);
+}
+.wall.blank div:nth-child(n + 4) {
+  opacity: 0.5;
+}
+
+/* how the day feels: five faces, the picked one lit */
+.feel {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 20px;
+}
+.feel button {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--face);
+  box-shadow: var(--s1);
+  transition:
+    transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1),
+    box-shadow 0.2s;
+}
+.feel svg {
+  width: 44px;
+  height: 44px;
+  fill: none;
+  stroke: var(--mute);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.feel [aria-pressed='true'] {
+  background: linear-gradient(160deg, var(--go1), var(--go2));
+  box-shadow: var(--s3);
+  transform: scale(1.14);
+}
+.feel [aria-pressed='true'] svg {
+  stroke: var(--on);
+}
+.jot {
+  margin-top: 22px;
+}
+.jot span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.jot .g {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  stroke: var(--mute);
+}
+
+.lens {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  padding: calc(8px + var(--top)) 0 calc(18px + var(--low));
+  background: #08090b;
+  color: #fff;
+  touch-action: pan-x;
+  animation: lens 0.24s ease-out;
+}
+@keyframes lens {
+  from {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+}
+.lens [hidden] {
+  display: none !important;
+}
+.lens button,
+.lens label {
+  background: none;
+  box-shadow: none;
+  color: #fff;
+}
+.lens header {
+  display: grid;
+  grid-template-columns: 48px 1fr 48px;
+  align-items: center;
+  padding: 0 14px 8px;
+  text-align: center;
+  font-size: 17px;
+}
+.lens header button,
+.lens .live label {
+  width: 48px;
+  height: 48px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.lens .g {
+  width: 25px;
+  height: 25px;
+  stroke: #fff;
+}
+.frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.glass,
+.frame canvas {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  width: min(100%, calc(var(--room, 62dvh) * 0.75));
+  max-height: 100%;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #15171b;
+}
+.glass video,
+.glass img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.glass .over {
+  opacity: 0.4;
+}
+.glass .over:not([src]) {
+  visibility: hidden;
+}
+/* the front camera shows a mirror, as people expect, but the photo is kept the way others see you */
+.glass.mirror video,
+.glass.mirror img {
+  transform: scaleX(-1);
+}
+.frame .count {
+  position: absolute;
+  font-size: 190px;
+  line-height: 1;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 4px 40px rgb(0 0 0 / 0.55);
+  pointer-events: none;
+}
+.lens .tell {
+  margin: 12px 24px 0;
+  min-height: 1.4em;
+  text-align: center;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+.frame.flash::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  animation: flash 0.45s ease-out;
+  pointer-events: none;
+}
+@keyframes flash {
+  from {
+    opacity: 1;
+  }
+}
+.picks {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px 16px 4px;
+}
+.picks button {
+  height: 40px;
+  min-height: 0;
+  padding: 0 17px;
+  border-radius: 20px;
+  background: rgb(255 255 255 / 0.13);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.lens footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 34px 0;
+}
+.lens .live {
+  min-height: 98px;
+}
+.live i {
+  width: 48px;
+}
+.live input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.lens .snap {
+  width: 78px;
+  height: 78px;
+  padding: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 5px #08090b,
+    0 0 0 8px #fff;
+  transition: transform 0.15s;
+}
+.lens .snap:active {
+  transform: scale(0.93);
+}
+.lens .snap:disabled {
+  opacity: 0.3;
+}
+.lens .snap.on {
+  background: #ff4a3d;
+}
+.lens .kept {
+  gap: 12px;
+  padding-inline: 20px;
+}
+.lens .kept button {
+  flex: 1;
+  height: 56px;
+  border-radius: 28px;
+  background: rgb(255 255 255 / 0.13);
+  font-size: 16.5px;
+  font-weight: 700;
+}
+.lens .kept .yes {
+  background: #fff;
+  color: #0b0c0e;
+}
+.reel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.reel::-webkit-scrollbar {
+  display: none;
+}
+.reel figure {
+  flex: none;
+  width: 100%;
+  margin: 0;
+  padding: 0 10px;
+  display: grid;
+  place-items: center;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+.reel img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: contain;
+  border-radius: 22px;
+}
+.reel img:not([src]) {
+  visibility: hidden;
+}
+.lens .more {
+  margin: 14px 0 0;
+  min-height: 1.4em;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 650;
+}
+.scrub {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: calc(100% - 56px);
+  height: 34px;
+  margin: 8px 28px 0;
+  background: linear-gradient(rgb(255 255 255 / 0.22) 0 0) center / 100% 4px no-repeat;
+  touch-action: none;
+}
+.scrub::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lens,
+  .frame.flash::after {
+    animation: none;
+  }
+}

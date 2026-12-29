@@ -1,5 +1,6 @@
 // Photos of meals. Each one is shrunk, kept on this phone, and sent on its own when there is a signal,
 // so the entries stay small and the app opens at once. Another phone fetches a photo the first time it shows it.
+import { address, cupboard, newPhotoId } from './keep.js';
 import { account, photoCall, signedIn } from './store.js';
 
 const SIDE = 800; // pixels, square: they are only ever shown on a round plate
@@ -7,35 +8,16 @@ const MOST = 220_000; // characters, under what the database takes
 
 const urls = new Map();
 const asked = new Set();
-let opened = null;
 let sending = null;
 
-const open = () =>
-  (opened ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open('prep-photos', 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('photos', { keyPath: 'id' });
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => {
-      opened = null;
-      reject(req.error);
-    };
-  }));
-const run = async (mode, work) => {
-  const t = (await open()).transaction('photos', mode),
-    req = work(t.objectStore('photos'));
-  return new Promise((resolve, reject) => {
-    t.oncomplete = () => resolve(req.result);
-    t.onerror = t.onabort = () => reject(t.error);
-  });
-};
-const all = () => run('readonly', s => s.getAll());
-const get = id => run('readonly', s => s.get(id));
-const put = photo => run('readwrite', s => s.put(photo));
-const erase = id => run('readwrite', s => s.delete(id));
+const shelf = cupboard('prep-photos', ['photos']);
+const all = () => shelf('photos', 'readonly', s => s.getAll());
+const get = id => shelf('photos', 'readonly', s => s.get(id));
+const put = photo => shelf('photos', 'readwrite', s => s.put(photo));
+const erase = id => shelf('photos', 'readwrite', s => s.delete(id));
 
 const show = (id, data) => {
-  const bytes = Uint8Array.from(atob(data.slice(data.indexOf(',') + 1)), c => c.charCodeAt(0));
-  urls.set(id, URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' })));
+  urls.set(id, address(data));
   for (const i of document.querySelectorAll(`img[data-img="${CSS.escape(id)}"]`)) i.src = urls.get(id);
 };
 const find = async id => {
@@ -84,7 +66,7 @@ async function shrink(file) {
 
 export async function addPhoto(file) {
   const data = await shrink(file),
-    id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+    id = newPhotoId(),
     photo = { id, owner: account(), data, state: 'new' };
   try {
     await put(photo);

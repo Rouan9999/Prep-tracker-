@@ -1,10 +1,11 @@
-// The app's only way in. It passes on sign-ins, a person's own entries and meal photos, and
+// The app's only way in. It passes on sign-ins, a person's own entries and photos, and
 // their crew's scores, and nothing else, so the project's API key stays here instead of in a public page.
 // Who may see what is decided by the sign-in token and the rules in the database, not here.
 const BASE = Deno.env.get('SUPABASE_URL')!;
 const KEY: string =
   JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') ?? '{}').default ?? Deno.env.get('SUPABASE_ANON_KEY');
 const MAX_BODY = 250_000;
+const MAX_SHOT = 1_250_000; // a daily photo and its small copy
 
 const cors = (req: Request) => ({
   'Access-Control-Allow-Origin': '*',
@@ -42,6 +43,16 @@ function target(method: string, path: string, query: URLSearchParams): string | 
       return '/rest/v1/rpc/prep_photo_save';
     case 'POST /rest/v1/rpc/prep_photo_drop':
       return '/rest/v1/rpc/prep_photo_drop';
+    case 'POST /rest/v1/rpc/prep_shot':
+      return '/rest/v1/rpc/prep_shot';
+    case 'POST /rest/v1/rpc/prep_shot_small':
+      return '/rest/v1/rpc/prep_shot_small';
+    case 'POST /rest/v1/rpc/prep_shot_save':
+      return '/rest/v1/rpc/prep_shot_save';
+    case 'POST /rest/v1/rpc/prep_shot_drop':
+      return '/rest/v1/rpc/prep_shot_drop';
+    case 'POST /rest/v1/rpc/prep_coach_link':
+      return '/rest/v1/rpc/prep_coach_link';
     default:
       return null;
   }
@@ -65,7 +76,8 @@ Deno.serve(async (req: Request) => {
   }
 
   const body = req.method === 'POST' ? await req.text() : undefined;
-  if (body && body.length > MAX_BODY) return refuse(req, 413, 'Too large');
+  if (body && body.length > (to.endsWith('/prep_shot_save') ? MAX_SHOT : MAX_BODY))
+    return refuse(req, 413, 'Too large');
 
   const res = await fetch(BASE + to, { method: req.method, headers, body });
   const out = new Headers(cors(req));

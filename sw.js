@@ -1,6 +1,6 @@
 // Keeps a full copy of the app on the phone, so it opens at once and without a signal.
 // VERSION is stamped by tools/stamp.mjs; a new value makes phones fetch the new copy.
-const VERSION = '2f6a240a17c4';
+const VERSION = 'c984303be611';
 const CACHE = 'prep-' + VERSION;
 const FILES = [
   './',
@@ -19,8 +19,11 @@ const FILES = [
   'js/foodart.js',
   'js/foods.js',
   'js/fuel.js',
+  'js/keep.js',
+  'js/lens.js',
   'js/moves.js',
   'js/photos.js',
+  'js/shots.js',
   'js/store.js',
   'js/vendor/supabase-2.121.0.js',
   'icons/icon-180.png',
