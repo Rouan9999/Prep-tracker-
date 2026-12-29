@@ -1,5 +1,6 @@
 // The screens. Views are plain HTML strings, redrawn after every change except while a field is being typed in.
 import { asPlan, brief, read } from './coach.js';
+import { API_URL } from './config.js';
 import { drawFigures, facing, lit, litGroups, volume } from './body.js';
 import {
   added,
@@ -30,6 +31,7 @@ import {
   isLoaded,
   loadScores,
   merge,
+  photoCall,
   save,
   scores,
   signedIn,
@@ -1682,11 +1684,32 @@ const checkIn = () => {
   });
 };
 let answer = null; // what the pasted reply would change
+/* the link that lets a coach read these entries and adjust the plan: it reaches this account and nothing else */
+let link = null; // {on, made_at, used_at, key}, with the key only right after it was made
+const askLink = async p_do => {
+  const { data, error } = await photoCall('prep_coach_link', { p_do });
+  link = error ? { wrong: true } : data;
+  const box = $('#link');
+  if (box) box.innerHTML = vLink();
+};
+const linkUrl = () => `${API_URL.replace(/\/prep$/, '/coach')}/${link.key}/mcp`;
+const vLink = () => {
+  const who = esc(cfg().coach);
+  if (!link) return '<p class="mute">Checking…</p>';
+  if (link.wrong)
+    return `<p class="mute">Can’t reach it right now. Check your signal.</p><button class="big" data-a="link" data-v="look">Try again</button>`;
+  if (link.key)
+    return `<p class="mute">Here’s your private link. Whoever has it can read your logs and change your plan, so only paste it into ${who}. It’s shown this once.</p><textarea id="url" rows="4" readonly aria-label="Your private link">${linkUrl()}</textarea><button class="go big" data-a="copylink">Copy the link</button>`;
+  if (link.on)
+    return `<p class="mute">${link.used_at ? `Connected. ${who} last looked ${new Date(link.used_at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}` : `Your link is on, but ${who} hasn’t used it yet`}</p><div class="duo" style="margin-top:14px"><button class="big" data-a="link" data-v="new">New link</button><button class="big" data-a="link" data-v="off">Turn off</button></div>`;
+  return `<p class="mute">${who} can read your logs by itself and change your plan when you say yes. It only reaches your account.</p><button class="go big" data-a="link" data-v="new">Make my link</button>`;
+};
 SHEETS.coach = () => {
   const who = esc(cfg().coach);
   return [
     'Check in',
-    `<ol class="ways"><li><h3>Copy your last two weeks</h3><p class="mute">Your weight, food, steps, cardio, lifts and plan, ready to paste</p><button class="go big" data-a="copy">Copy my logs</button><textarea id="out" rows="4" readonly hidden aria-label="Your week"></textarea></li>
+    `<h3>Connect ${who}</h3><div id="link">${vLink()}</div>
+<h3 style="margin-top:38px">Or send it yourself</h3><ol class="ways"><li><h3>Copy your last two weeks</h3><p class="mute">Your weight, food, steps, cardio, lifts and plan, ready to paste</p><button class="go big" data-a="copy">Copy my logs</button><textarea id="out" rows="4" readonly hidden aria-label="Your week"></textarea></li>
 <li><h3>Send it to ${who}</h3><p class="mute">Paste it in a chat. Add front, side and back photos, videos of your lifts, or anything you want changed.</p><a class="big" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ${who}</a></li>
 <li><h3>Load what it changes</h3><p class="mute">Copy the code block from its answer and paste it here</p><textarea id="reply" rows="3" data-f="reply" placeholder="Paste it here" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><div id="says">${says()}</div></li></ol>
 <label for="about" style="display:block;margin:34px 0 10px"><b>What ${who} should know about you</b><br><span class="mute sm">Age, height, division, injuries, budget, foods you hate. It goes with every check-in.</span></label><textarea id="about" rows="5" data-f="about">${esc(cfg().about)}</textarea>`,
@@ -2152,7 +2175,7 @@ ${athome(t) ? `<p class="mute" style="margin-top:22px">These are your numbers wh
 ${mealsOn(t, f).length ? '<button class="big" style="margin-top:24px;height:54px;font-size:17px" data-a="sheet" data-v="meals">See a full day of meals</button>' : ''}</section>`
     : ''
 }
-${c.coach ? `<section><h2>Your coach</h2><p class="mute">Send your last two weeks to ${esc(c.coach)} any time, then load whatever it changes</p><button class="go big" style="margin-top:18px" data-a="sheet" data-v="coach">Check in</button></section>` : ''}
+${c.coach ? `<section><h2>Your coach</h2><p class="mute">Check in every Monday morning, with photos and videos. ${esc(c.coach)} can read the rest by itself once it’s connected.</p><button class="go big" style="margin-top:18px" data-a="sheet" data-v="coach">Connect or check in</button></section>` : ''}
 <p class="mute ctr" style="margin-top:44px">Food targets are in settings. Look inside a workout to change its exercises.</p></div>`;
 }
 
@@ -2965,6 +2988,10 @@ document.addEventListener('click', ev => {
     }
     sheet = v;
     arg = b.dataset.k || '';
+    if (v === 'coach') {
+      link = null;
+      askLink('look');
+    }
     drawSheet(true);
     return;
   }
@@ -2997,6 +3024,24 @@ document.addEventListener('click', ev => {
   if (a === 'cardio') {
     save('days/' + date, { date, cardio: { done: true, mph: null, incline: null, ...cardioDone() } });
     closeSheet();
+    return;
+  }
+  if (a === 'link') {
+    /* ending a link that works means setting the coach up again, so that takes a second tap */
+    if (link.on && v !== 'look' && !b.dataset.sure) {
+      b.dataset.sure = 1;
+      b.textContent = 'Tap again';
+      return;
+    }
+    b.disabled = true;
+    askLink(v);
+    return;
+  }
+  if (a === 'copylink') {
+    navigator.clipboard.writeText(linkUrl()).then(
+      () => (b.textContent = 'Copied'),
+      () => $('#url').select(),
+    );
     return;
   }
   if (a === 'copy') {

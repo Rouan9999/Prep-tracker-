@@ -17,13 +17,17 @@ database, which only gives signed-in people their own entries and photos and the
 | `js/fuel.js` | The food score: how well the food so far fits the day's targets. `prep_private.fuel` in the database is the same sum |
 | `js/moves.js` | The exercise library: names, equipment, stand-ins for an exercise that's taken, and the search |
 | `js/foodart.js` | Its drawings |
+| `js/keep.js` | The phone's own storage for photos |
+| `js/lens.js` | The full screen camera, which lays the last photo over the new one, and the viewer that swipes through the days |
 | `js/photos.js` | Photos of meals: shrinks them, keeps them on the phone, sends and fetches them |
+| `js/shots.js` | The daily photo of yourself: kept large and dated, with a small copy for the grid |
 | `js/store.js` | Sign-in, saving, offline copies |
 | `js/config.js` | The address the app talks to |
 | `css/app.css` | The look. One block of colors per theme at the top |
 | `img/` | The mountains: one picture for the shape, one for the light, colored by the theme. The body works the same way, plus a map of its muscles |
 | `sw.js` | Keeps the app on the phone so it opens without a signal |
-| `supabase/migrations/` | The entries and their access rules, the scores (`prep_private.parts` is how a day is judged), meal photos, then the food score |
+| `supabase/migrations/` | The entries and their access rules, the scores (`prep_private.parts` is how a day is judged), meal photos, the food score, what a coach sees, daily photos, then the coach's link |
+| `supabase/functions/coach/` | An MCP server for an outside coach. The key in its address reaches one person's data only; they make it and turn it off in the app |
 | `supabase/functions/prep/` | The only way in: passes on sign-ins, a person's own entries and photos, and their crew's scores |
 
 ## Changing the app
