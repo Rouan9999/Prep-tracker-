@@ -2227,6 +2227,115 @@ button.move {
     transform: translateY(-34px) rotate(-14deg);
   }
 }
+/* cartoon heads on the bodies, big ones, that sway a little like a bobblehead's */
+.face {
+  display: block;
+  overflow: visible;
+}
+.stage.duel.heads {
+  height: 548px;
+}
+.heads > div:not(.peaks) {
+  padding-top: 154px;
+}
+.heads .fig {
+  height: 300px;
+}
+.bobble span {
+  position: absolute;
+  left: 50%;
+}
+.duel .bobble .crown {
+  top: 0;
+  left: -24px;
+  rotate: 7deg;
+}
+.bobble {
+  position: absolute;
+  top: 40px;
+  padding: 0;
+  left: calc(50% - 74px);
+  width: 148px;
+  transform-origin: 50% 96%;
+  filter: drop-shadow(0 7px 7px oklch(var(--l) / calc(0.32 * var(--la))));
+  animation: bobble 3.4s ease-in-out infinite;
+}
+.rv .bobble {
+  animation-delay: -1.3s;
+}
+@keyframes bobble {
+  0%,
+  100% {
+    transform: rotate(-2.6deg);
+  }
+  50% {
+    transform: rotate(2.6deg);
+  }
+}
+.face .run {
+  animation: tears 0.7s linear infinite;
+}
+@keyframes tears {
+  to {
+    stroke-dashoffset: -30;
+  }
+}
+.face .bubble {
+  transform-origin: 131px 178px;
+  animation: snore 3s ease-in-out infinite;
+}
+@keyframes snore {
+  50% {
+    transform: scale(0.45);
+  }
+}
+.face .ding {
+  transform-origin: 143px 186px;
+  animation: ding 2.6s ease-in-out infinite;
+}
+@keyframes ding {
+  0%,
+  55%,
+  100% {
+    transform: scale(0) rotate(-40deg);
+  }
+  75% {
+    transform: scale(1) rotate(10deg);
+  }
+}
+.face .sweat {
+  animation: sweat 1.8s ease-in infinite;
+}
+@keyframes sweat {
+  70%,
+  100% {
+    opacity: 0;
+    transform: translateY(46px);
+  }
+}
+/* small ones, next to a score */
+.peek {
+  width: 44px;
+  margin: -10px 0;
+}
+.tally .peek {
+  display: inline-block;
+  vertical-align: -14px;
+  margin-inline-end: 5px;
+}
+#vs .peek {
+  width: 40px;
+  margin: -6px auto 0;
+}
+.face.peek * {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bobble,
+  .face * {
+    animation: none !important;
+  }
+}
 /* who took what: both bars grow out from the middle */
 .tug {
   display: grid;

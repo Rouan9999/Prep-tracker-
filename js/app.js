@@ -1,4 +1,5 @@
 // The screens. Views are plain HTML strings, redrawn after every change except while a field is being typed in.
+import { crownAt, face, MOOD_NAMES, moodFor } from './faces.js';
 import { asPlan, brief, read } from './coach.js';
 import { API_URL } from './config.js';
 import { drawFigures, facing, lit, litGroups, volume } from './body.js';
@@ -789,11 +790,23 @@ const verdict = (ds, over, what) => {
       ? `You’re up by ${N(n)}`
       : `${rival()} is up by ${N(n)}`;
 };
+/* Everybody's cartoon head, making the face the score deserves: by how far ahead they are, in points a day.
+   Without a drawn look nothing shows. */
+const mood = (i, ds) => {
+  const [a, b] = people().map(p => sumUp(p, ds).total);
+  if (!versus()) return moodFor(0, !i && a > 0);
+  return moodFor((i ? b - a : a - b) / (ds.filter(counts).length || 1), a + b > 0);
+};
+let poked = 0;
+const head = (i, ds, id, cls) => {
+  const look = people()[i]?.face;
+  return look?.hair ? face(look, mood(i, ds), id + i, cls) : '';
+};
 /* Today's way in: the button at the top and a line near the end */
 const vsButton = () => {
   if (people().length < 2) return '<i id="vs" hidden></i>';
   const w = versus() && counts(today()) ? leader([today()]) : -1;
-  return `<button class="round" id="vs" data-a="tab" data-v="board" aria-label="You against ${rival()}${w < 0 ? '' : w ? `. ${rival()} leads today` : '. You lead today'}">${icon('board')}${w < 0 ? '' : `<i class="bead ${w ? 'rv' : ''}"></i>`}</button>`;
+  return `<button class="round" id="vs" data-a="tab" data-v="board" aria-label="You against ${rival()}${w < 0 ? '' : w ? `. ${rival()} leads today` : '. You lead today'}">${head(0, [today()], 'fv', 'peek') || icon('board')}${w < 0 ? '' : `<i class="bead ${w ? 'rv' : ''}"></i>`}</button>`;
 };
 const vsLine = () => {
   if (people().length < 2) return '<section id="duel" hidden></section>';
@@ -808,7 +821,10 @@ const vsLine = () => {
         : quiet && counts(y)
           ? verdict([y], true, 'yesterday')
           : verdict([t], false);
-  return `<section id="duel"><button class="bare line" data-a="tab" data-v="board"><span><b style="font-size:23px;font-weight:800;letter-spacing:-.02em">Locked in</b><br><span class="mute">${news}</span></span><span class="tally"><span><i class="bead"></i>${pts[0]}</span>${versus() ? `<span><i class="bead rv"></i>${pts[1]}</span>` : ''}</span></button></section>`;
+  return `<section id="duel"><button class="bare line" data-a="tab" data-v="board"><span><b style="font-size:23px;font-weight:800;letter-spacing:-.02em">Locked in</b><br><span class="mute">${news}</span></span><span class="tally">${pts
+    .slice(0, versus() ? 2 : 1)
+    .map((n, i) => `<span>${head(i, [t], 'fl', 'peek') || `<i class="bead ${i ? 'rv' : ''}"></i>`}${n}</span>`)
+    .join('')}</span></button></section>`;
 };
 const CROWN =
   '<svg class="crown" viewBox="0 0 60 44" aria-hidden="true"><defs><linearGradient id="gold" x2="0" y2="1"><stop stop-color="oklch(.95 .1 98)"/><stop offset=".5" stop-color="oklch(.83 .15 86)"/><stop offset="1" stop-color="oklch(.62 .13 70)"/></linearGradient></defs><path d="M7 35L3.500 13Q3.300 11 5.200 12.300L17 20 28.300 4.400Q30 2.400 31.700 4.400L43 20 54.800 12.300Q56.700 11 56.500 13L53 35Q30 42 7 35Z" fill="url(#gold)" stroke="oklch(.55 .12 65)" stroke-width=".8" stroke-linejoin="round"/><path d="M8 31.500Q30 38 52 31.500" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2"/><circle cx="4.500" cy="11" r="3" fill="url(#gold)"/><circle cx="30" cy="4" r="3.500" fill="url(#gold)"/><circle cx="55.500" cy="11" r="3" fill="url(#gold)"/><path d="M12 28L10.500 19" stroke="#fff" stroke-opacity=".7" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -866,7 +882,7 @@ function vBoard() {
         ? fmt(when, { weekday: 'long', month: 'long', day: 'numeric' })
         : `${fmt(wk7[0])} to ${fmt(wk7[6])}`;
   const who = i =>
-    `<div class="${i ? 'rv' : ''}">${lead === i ? CROWN : ''}${body(both || !i ? earned(rs[i]) : {}, 'whole', '', i ? `rv ${both ? '' : 'ghost'}` : '')}<b>${both || !i ? N(rs[i].total) : '–'}</b><p><i class="bead"></i>${i ? name : 'You'}</p></div>`;
+    `<div class="${i ? 'rv' : ''}">${lead === i && !ps[i].face?.hair ? CROWN : ''}${body(both || !i ? earned(rs[i]) : {}, 'whole', '', i ? `rv ${both ? '' : 'ghost'}` : '')}${ps[i].face?.hair ? `<button class="bare bobble ${i && !both ? 'ghost' : ''}" data-a="poke" data-v="${i}" aria-label="${i ? `${name}’s` : 'Your'} face, tap for another">${head(i, ds, 'fb')}${lead === i ? `<span style="top:${crownAt(ps[i].face, mood(i, ds))}%">${CROWN}</span>` : ''}</button>` : ''}<b>${both || !i ? N(rs[i].total) : '–'}</b><p><i class="bead"></i>${i ? name : 'You'}</p></div>`;
   const tug = ([k, n]) => {
     const [a, b] = rs.map(r => r.parts[k]),
       off = k === 'workout' && day ? 'Rest' : '–',
@@ -910,7 +926,7 @@ function vBoard() {
       weight: 'Just for stepping on the scale. The number never matters here.',
     };
   return `${top_('Locked in', both ? `You vs ${name}, day ${gap(since(), t) + 1}` : `You vs ${name}`)}
-<div class="stage duel"><div class="peaks"></div>${who(0)}${who(1)}</div>
+<div class="stage duel ${ps.some(p => p.face?.hair) ? 'heads' : ''}"><div class="peaks"></div>${who(0)}${who(1)}</div>
 <div class="ground"><p class="big-say ctr">${both ? verdict(ds, over, what) : `Waiting on ${name}`}</p><p class="mute ctr" style="margin-top:8px">${hint}</p>
 <div class="sw" style="margin-top:26px">${[
     ['day', when === t ? 'Today' : fmt(when, { weekday: 'long' })],
@@ -2692,6 +2708,18 @@ document.addEventListener('click', ev => {
   if (a === 'move') {
     if ((plan().week[arg] || '') !== v) save('plan/current', { week: { [arg]: v } });
     closeSheet();
+    return;
+  }
+  if (a === 'poke') {
+    /* tap a head and it pulls its next face, then goes back to how it's really doing */
+    const old = b.querySelector('.face'),
+      l = people()[v]?.face,
+      m = MOOD_NAMES[(MOOD_NAMES.indexOf(old.dataset.mood) + 1) % MOOD_NAMES.length],
+      hat = b.querySelector('span');
+    old.outerHTML = face(l, m, 'fb' + v);
+    if (hat) hat.style.top = crownAt(l, m) + '%';
+    clearTimeout(poked);
+    poked = setTimeout(() => tab === 'board' && render(), 3500);
     return;
   }
   if (a === 'span' || a === 'when') {

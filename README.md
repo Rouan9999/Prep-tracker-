@@ -12,6 +12,7 @@ database, which only gives signed-in people their own entries and photos and the
 | `js/app.js` | The screens |
 | `js/body.js` | The 3D body: which muscles an exercise trains (read from its name) and lighting them up |
 | `js/coach.js` | Check-ins with an outside coach: writes the week to paste into a chat, reads the plan that comes back. Shown when `settings/app.coach` holds the coach's name |
+| `js/faces.js` | Cartoon heads that change with the score: draws a look (kept in `prep_private.members.face`) in one of eight moods |
 | `js/food.js` | The food log: a day's meals, its total, and saved meals |
 | `js/foods.js` | The food library: USDA numbers for foods that get weighed, the search, and what a weight comes to |
 | `js/fuel.js` | The food score: how well the food so far fits the day's targets. `prep_private.fuel` in the database is the same sum |
