@@ -17,6 +17,7 @@ import {
 } from './food.js';
 import { drawing } from './foodart.js';
 import { amount, eats, foodOf, foods, GROUPS, MOST, portion, search, sides } from './foods.js';
+import { canHelp, findMoves, helped, inPlace, keyOf, KITS, nice, PLACES, shelfOf, standIns } from './moves.js';
 import { addPhoto, dropPhoto, forgetPhotos, pic, sendPhotos } from './photos.js';
 import {
   doc,
@@ -128,12 +129,15 @@ const setsOf = e =>
     .sort((a, b) => a - b)
     .map(k => e.sets[k])
     .filter(s => s && has(s.r));
-const show = s => (has(s.w) ? s.w : 'BW') + '×' + s.r;
+/* with help, the weight is what the machine takes off: −40 */
+const load = s => (s.help ? (s.w ? '−' + s.w : 'Assisted') : s.w || 'BW');
+const show = s => load(s) + '×' + s.r;
+const signed = s => (s.help ? -(s.w || 0) : +s.w || 0);
 const lastOf = (name, before) => {
-  const n = slug(name);
+  const n = keyOf(name);
   for (const d of ids('logs').reverse()) {
     if (d >= before) continue;
-    for (const e of Object.values(log(d).ex || {})) if (slug(e.name) === n && setsOf(e).length) return { d, e };
+    for (const e of Object.values(log(d).ex || {})) if (keyOf(e.name) === n && setsOf(e).length) return { d, e };
   }
   return null;
 };
@@ -377,7 +381,7 @@ const startBar = () => {
     xs = over && !(l.done && !reopen[date]) && (wk(keyFor(date)) || l.ex) ? list() : [];
   if (!xs.length) return '';
   const e = xs.find(e => doneN(e) < e.n);
-  return `<button class="go cta" data-a="begin"><span><b>${logged(l) ? (e ? 'Keep going' : 'Finish up') : 'Start workout'}</b><small>${esc(e ? e.name : 'Every set is logged')}</small></span><span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span></button>`;
+  return `<button class="go cta" data-a="begin"><span><b>${logged(l) ? (e ? 'Keep going' : 'Finish up') : 'Start workout'}</b><small>${esc(e ? nice(e.name) : 'Every set is logged')}</small></span><span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span></button>`;
 };
 const plus = (v, label) =>
   `<button class="plus" data-a="sheet" data-v="${v}" aria-label="${label}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
@@ -1254,9 +1258,195 @@ SHEETS.workout = () => {
     `${body(lit(trains(x)), 'both', `Trains ${muscles(trains(x))}`, 'lay')}<p class="big-say ctr">${muscles(trains(x))}</p>${bare(x) ? '<p class="mute ctr" style="margin-top:6px">Its exercises get saved here the first time you do it</p>' : ''}${x.note ? `<p class="mute ctr" style="margin-top:6px">${esc(x.note)}</p>` : ''}<div class="moves">${planned(
       x,
     )
-      .map(e => move(e))
-      .join('')}</div>`,
+      .map(e => move(e, `data-a="part" data-v="${esc(e.id)}"`))
+      .join(
+        '',
+      )}</div>${x.ex?.length ? '<p class="mute sm ctr" style="margin-top:14px">Tap an exercise to change it</p>' : ''}<button class="big" style="margin-top:20px" data-a="addto">Add exercise</button>`,
   ];
+};
+/* one exercise of the plan: its sets and reps, and swapping, moving or removing it */
+let part = '', // its id
+  sure = false;
+const partOf = () => wk(arg)?.ex?.find(e => e.id === part);
+const setParts = (k, f) => save('plan/current', { workouts: { [k]: { ex: f(wk(k).ex || []) } } });
+SHEETS.part = () => {
+  const e = partOf(),
+    w = wk(arg),
+    i = w.ex.indexOf(e),
+    n = e.sets.length;
+  return [
+    esc(nice(e.name)),
+    `<div class="row got"><button class="plain" data-a="whole">${chev(0)}${esc(w.title)}</button></div>${body(lit([e]), 'both', `Trains ${muscles([e]).toLowerCase()}`, 'lay')}<p class="big-say ctr">${muscles([e])}</p>${e.note ? `<p class="mute ctr" style="margin-top:6px">${esc(e.note)}</p>` : ''}
+<h3 class="ctr" style="margin-top:26px">Reps for each set</h3><div class="aims" data-n="${n}">${e.sets.map((r, j) => `<input data-f="aim" data-i="${j}" aria-label="Reps for set ${j + 1}" autocomplete="off" autocapitalize="off" autocorrect="off" maxlength="12" value="${esc(/fail/i.test(r) ? 'max' : r)}">`).join('')}</div>
+<div class="count"><button data-a="fewer" aria-label="One set less" ${n > 1 ? '' : 'disabled'}>−</button><b>${n} ${n === 1 ? 'set' : 'sets'}</b><button data-a="more" aria-label="One set more" ${n < 10 ? '' : 'disabled'}>+</button></div>
+<button class="go big" style="margin-top:26px" data-a="swapin">${swapIcon}Swap exercise</button>
+<div class="duo" style="margin-top:12px"><button data-a="shift" data-v="-1" ${i ? '' : 'disabled'}>Move up</button><button data-a="shift" data-v="1" ${i < w.ex.length - 1 ? '' : 'disabled'}>Move down</button></div>
+<button class="plain" style="width:100%;margin-top:10px" data-a="dropit">${sure ? 'Tap again to take it out' : `Take it out of ${esc(w.title)}`}</button>`,
+  ];
+};
+/* ---- the exercise library: swap one that's taken, for today or for good, or add one ---- */
+const swapIcon =
+  '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.500h15M15.500 5l3.500 3.500-3.500 3.500M20 15.500H5M8.500 12L5 15.500 8.500 19"/></svg>';
+const KIT_ICON = {
+  machine: '<path d="M5 21V3h14v18M12 3v8M8.500 11h7v8h-7zM8.500 15h7"/>',
+  cable: '<path d="M4 3h16"/><circle cx="9" cy="7.500" r="3"/><path d="M12 7.500V16M8.500 20l3.500-4 3.500 4z"/>',
+  dumbbell: '<path d="M6.500 7v10M3.500 9.500v5M17.500 7v10M20.500 9.500v5M6.500 12h11"/>',
+  barbell: '<path d="M1.500 12h21M5 6v12M8 8.500v7M19 6v12M16 8.500v7"/>',
+  smith: '<path d="M5 3v18M19 3v18M2.500 11h19M8.500 7.500v7M15.500 7.500v7"/>',
+  body: '<circle cx="12" cy="4.700" r="2.200"/><path d="M5 10l7-.500 7 .500M12 9.500V15M8.500 21l3.500-6 3.500 6"/>',
+};
+/* what it's open for: { mode: 'swap' | 'add', k: the workout, id and name: the exercise that goes, plan: changing the
+   plan itself }, and what it shows: { place, kit, hunt, pick } */
+let lib = null;
+const openLib = o => {
+  const names = [
+    ...split().flatMap(([, w]) => (w.ex || []).map(e => e.name)),
+    ...ids('logs')
+      .reverse()
+      .flatMap(d => Object.values(log(d).ex || {}).filter(e => setsOf(e).length))
+      .map(e => e.name),
+  ];
+  const w = wk(o.k),
+    now = o.plan ? w?.ex || [] : list();
+  lib = {
+    ...o,
+    all: shelfOf(names),
+    taken: new Set(now.map(e => keyOf(e.name))),
+    place: o.name
+      ? 'like'
+      : Object.keys(PLACES).find(p => trains(w || {})?.some(e => inPlace({ base: e.name }, p))) || 'chest',
+    kit: '',
+    hunt: '',
+    pick: null,
+  };
+  sheet = 'lib';
+  drawSheet(true);
+};
+const does = x => muscles([{ name: x.base, sets: [''] }], 3);
+const onRack = () => {
+  const q = lib.hunt.trim(),
+    all = (
+      q
+        ? findMoves(q, lib.all)
+        : lib.place === 'like'
+          ? standIns(lib.name, lib.all).filter(x => !lib.taken.has(x.id))
+          : lib.all.filter(x => inPlace(x, lib.place))
+    ).filter(x => !lib.kit || x.kit === lib.kit),
+    some = all.slice(0, lib.place === 'like' && !q ? 14 : 45);
+  return `${
+    some.length
+      ? `<div class="swap picks">${some
+          .map(x => {
+            const one = [{ name: x.base, sets: [''] }],
+              l = lastOf(x.name, add(today(), 1)),
+              on = lib.taken.has(x.id);
+            return `<button class="bare" data-a="choose" data-v="${esc(x.id)}" ${on ? 'disabled' : ''}>${body(lit(one), facing(one), '', 'mini')}<span><b>${esc(nice(x.name))}</b><small>${does(x)}${on ? `<br>Already in ${lib.plan ? 'this workout' : 'today’s workout'}` : l ? `<br>Last ${esc(setsOf(l.e).map(show).join(', '))}` : ''}</small></span></button>`;
+          })
+          .join('')}</div>`
+      : `<div class="none"><p><b>${q ? 'Not in the library' : 'Nothing like that here'}</b></p><p class="mute">${q ? 'Add it under that name and log it like any other' : 'Try another muscle, or everything instead of one kind of equipment'}</p></div>`
+  }${q && !all.some(x => keyOf(x.name) === keyOf(q)) ? `<button class="big" style="margin-top:16px" data-a="choose">Use “${esc(cap(q))}”</button>` : ''}`;
+};
+SHEETS.lib = () => {
+  const { mode, k, name, plan: inPlan, pick } = lib,
+    w = wk(k),
+    of = esc(w?.title || 'this workout'),
+    title = mode === 'swap' ? `Swap ${esc(nice(name))}` : 'Add an exercise';
+  if (pick) {
+    const one = [{ name: pick.base, sets: [''] }],
+      l = lastOf(pick.name, add(today(), 1)),
+      say = mode === 'swap' ? 'Swap' : 'Add';
+    return [
+      title,
+      `<div class="row got"><button class="plain" data-a="rack">${chev(0)}Exercises</button></div>${body(lit(one), 'both', `Trains ${does(pick).toLowerCase()}`, 'lay')}<p class="big-say ctr">${esc(nice(pick.name))}</p><p class="mute ctr" style="margin-top:6px">${does(pick)}${canHelp(pick.name) ? '. Assisted or not, you pick set by set' : ''}</p>${l ? `<p class="ctr" style="margin-top:6px">Last ${esc(setsOf(l.e).map(show).join(', '))} on ${fmt(l.d)}</p>` : ''}
+${
+  inPlan
+    ? `<button class="go big" style="margin-top:24px" data-a="put" data-v="always">${say} it ${mode === 'swap' ? 'into' : 'to'} ${of}</button>`
+    : `<button class="go big" style="margin-top:24px" data-a="put" data-v="today">${say} it just for today</button>${w && !bare(w) ? `<button class="big" style="margin-top:12px" data-a="put" data-v="always">${say} it for every ${of} day</button>` : ''}`
+}`,
+    ];
+  }
+  return [
+    title,
+    `<label class="find">${icon('find')}<input class="txt" id="hunt" type="search" data-f="hunt" aria-label="Search exercises" placeholder="Search ${lib.all.length} exercises" value="${esc(lib.hunt)}" autocomplete="off" autocorrect="off" enterkeyhint="search" maxlength="50"></label>
+<div class="shelves" id="places" role="group" aria-label="Muscle" ${lib.hunt.trim() ? 'hidden' : ''}>${[
+      ...(mode === 'swap' ? [['like', 'Best swaps']] : []),
+      ...Object.entries(PLACES),
+    ]
+      .map(
+        ([p, n]) =>
+          `<button class="${lib.place === p ? 'on' : ''}" aria-pressed="${lib.place === p}" data-a="place" data-v="${p}">${n}</button>`,
+      )
+      .join('')}</div>
+<div class="shelves kits" role="group" aria-label="Equipment">${Object.entries(KITS)
+      .map(
+        ([p, n]) =>
+          `<button class="${lib.kit === p ? 'on' : ''}" aria-pressed="${lib.kit === p}" data-a="kit" data-v="${p}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true">${KIT_ICON[p]}</svg>${n}</button>`,
+      )
+      .join('')}</div><div id="rack">${onRack()}</div>`,
+  ];
+};
+/* puts what was picked into today's workout, the plan, or both */
+const put = always => {
+  const { mode, k, id, plan: inPlan, pick } = lib,
+    name = pick.name,
+    w = wk(k),
+    L = 'logs/' + date,
+    base = { date, workout: keyFor(date), title: wk(keyFor(date))?.title || 'Workout', skipped: false },
+    unit = cfg().unit,
+    fill = n => Array(n).fill('8-12'),
+    newKey = () => {
+      let x = `${k}-${slug(nice(name))}`;
+      while (w.ex?.some(e => e.id === x)) x += '-2';
+      return x;
+    };
+  if (inPlan) {
+    if (mode === 'swap') setParts(k, ex => ex.map(e => (e.id === id ? { ...e, name, note: '' } : e)));
+    else
+      setParts(k, ex => [
+        ...ex,
+        {
+          id: newKey(),
+          name,
+          sets: ex[0]?.sets?.length ? fill(ex[0].sets.length) : fill(cfg().sets || 3),
+          warm: '',
+          note: '',
+        },
+      ]);
+    return;
+  }
+  if (mode === 'add') {
+    const n = cfg().sets || 3,
+      x = always ? newKey() : 'x' + Date.now().toString(36);
+    if (always) setParts(k, ex => [...ex, { id: x, name, sets: fill(n), warm: '', note: '' }]);
+    else save(L, { ...base, ex: { [x]: { name, added: true, count: n, target: fill(n), unit } } });
+    cur[date] = list().findIndex(e => e.id === x);
+    return;
+  }
+  const e = list().find(x => x.id === id),
+    did = doneN(e),
+    sets = e.sets?.length ? e.sets : fill(e.n);
+  if (always)
+    setParts(k, ex =>
+      ex.some(p => p.id === id)
+        ? ex.map(p => (p.id === id ? { ...p, name, note: '' } : p))
+        : [...ex, { id, name, sets, warm: '', note: '' }],
+    );
+  let to = id;
+  if (did) {
+    /* sets already done stay with the exercise they were done on */
+    to = 'x' + Date.now().toString(36);
+    const left = Math.max(1, e.n - did);
+    save(L, {
+      ...base,
+      ex: {
+        [id]: { cut: true },
+        [to]: { name, added: true, after: id, count: left, target: sets.slice(-left), unit },
+      },
+    });
+  } else save(L, { ...base, ex: { [id]: { name } } });
+  for (const x in draft) if (x.startsWith(date + id)) delete draft[x];
+  delete pos[date + id];
+  cur[date] = list().findIndex(x => x.id === to);
 };
 SHEETS.day = () => {
   const on = plan().week[arg] || '';
@@ -1294,7 +1484,11 @@ const nowPlan = () => {
 };
 const setsSaid = e =>
   setsOf(e)
-    .map(s => (has(s.w) ? `${s.w}${e.unit || cfg().unit} x ${s.r}` : `${s.r} reps`))
+    .map(s =>
+      has(s.w) || s.help
+        ? `${has(s.w) ? s.w + (e.unit || cfg().unit) : ''}${s.help ? ' assist' : ''} x ${s.r}`.trim()
+        : `${s.r} reps`,
+    )
     .join(', ');
 const checkIn = () => {
   const t = today(),
@@ -1362,7 +1556,7 @@ const checkIn = () => {
           `${n}, ${fmt(d)}: ${Object.values(log(d).ex || {})
             .sort((a, b) => (a.o ?? 99) - (b.o ?? 99))
             .filter(e => setsOf(e).length)
-            .map(e => `${e.name} ${setsSaid(e)}`)
+            .map(e => `${nice(e.name)} ${setsSaid(e)}`)
             .join('; ')}`,
       )
       .join('\n'),
@@ -1401,17 +1595,19 @@ const loadAnswer = () => {
 };
 const drawSheet = focus => {
   const open = !focus && $('#sheet .sh'),
-    key = sheet + pane + (meal?.w?.id || ''),
+    key = sheet + pane + (meal?.w?.id || '') + (sheet === 'lib' && lib.pick ? lib.pick.id : ''),
     y = open && open.dataset.k === key ? open.scrollTop : 0,
     [t, h] = SHEETS[sheet]();
   $('#sheet').innerHTML =
-    `<div class="sh ${sheet === 'add' || sheet === 'day' ? 'low' : ''} ${open ? 'still' : ''}" data-k="${key}" role="dialog" aria-modal="true" aria-label="${t}"><div class="row"><h2>${t}${date === today() || ['workout', 'day', 'meals', 'why', 'coach'].includes(sheet) ? '' : ', ' + fmt(date)}</h2><button class="plain" data-a="close">Close</button></div>${h}</div>`;
+    `<div class="sh ${sheet === 'add' || sheet === 'day' ? 'low' : ''} ${open ? 'still' : ''}" data-k="${key}" role="dialog" aria-modal="true" aria-label="${t}"><div class="row"><h2>${t}${date === today() || ['workout', 'day', 'meals', 'why', 'coach', 'lib', 'part'].includes(sheet) ? '' : ', ' + fmt(date)}</h2><button class="plain" data-a="close">Close</button></div>${h}</div>`;
   $('#sheet').hidden = false;
   $('#sheet .sh').scrollTop = y;
   drawFigures($('#sheet'));
   for (const e of [app, $('#dock')]) e.inert = true;
   if (focus) {
-    const i = (!['eat', 'food', 'meal'].includes(sheet) && $('#sheet input,#sheet textarea')) || $('#sheet button');
+    const i =
+      (!['eat', 'food', 'meal', 'lib', 'part'].includes(sheet) && $('#sheet input,#sheet textarea')) ||
+      $('#sheet button');
     i?.focus();
     if (i?.tagName === 'INPUT') i.select();
   }
@@ -1421,6 +1617,8 @@ const closeSheet = () => {
   if (!sheet) return;
   const s = sheet;
   sheet = '';
+  lib = null;
+  part = '';
   if (meal) letGo();
   cdraft = null;
   answer = null;
@@ -1439,22 +1637,25 @@ const list = () => {
     done = l.done && !reopen[date];
   const inPlan = new Set((w?.ex || []).map(e => e.id)),
     lx = l.ex || {};
-  const extra = Object.keys(lx)
-    .filter(i => !inPlan.has(i) && (lx[i].added || setsOf(lx[i]).length))
-    .map(i => ({ id: i, name: lx[i].name, sets: lx[i].target || [] }));
-  let a = [...(w?.ex || []), ...extra];
+  let a = [...(w?.ex || [])];
+  /* what was added today: next to the exercise it took over from, or at the end */
+  for (const i in lx) {
+    const x = lx[i];
+    if (inPlan.has(i) || !(setsOf(x).length || (x.added && x.name !== 'New exercise'))) continue;
+    const n = x.after ? a.findIndex(e => e.id === x.after) + 1 : 0;
+    a.splice(n || a.length, 0, { id: i, name: x.name, sets: x.target || [] });
+  }
   if (done) a = a.filter(e => setsOf(lx[e.id]).length);
   return a.map((e, o) => {
     const x = lx[e.id] || {},
       name = x.name || e.name,
-      n = Math.max(
-        (e.sets || []).length,
-        x.count || 0,
-        ...Object.keys(x.sets || {})
-          .filter(k => has(x.sets[k]?.r) || has(x.sets[k]?.w))
-          .map(k => +k + 1),
-      );
-    return { ...e, plan: e.name, name, o, n: n || 1, x, last: lastOf(name, date) };
+      same = keyOf(name) === keyOf(e.name),
+      used = Object.keys(x.sets || {})
+        .filter(k => has(x.sets[k]?.r) || has(x.sets[k]?.w))
+        .map(k => +k + 1),
+      /* cut: swapped halfway through, so only the sets already done stay */
+      n = x.cut ? Math.max(0, ...used) : Math.max((e.sets || []).length, x.count || 0, ...used);
+    return { ...e, plan: e.name, name, note: same ? e.note : '', o, n: n || 1, x, last: lastOf(name, date) };
   });
 };
 const doneN = e => Array.from({ length: e.n }, (_, i) => has(e.x.sets?.[i]?.r)).filter(Boolean).length;
@@ -1471,16 +1672,31 @@ const at = xs => {
   }
   return i;
 };
+/* what the last session, or the set before, says about this one */
+const before_ = (e, i, help) => {
+  const like = x => !!x?.help === help,
+    ls = e.last ? setsOf(e.last.e) : [],
+    p = like(ls[i]) && ls[i] ? ls[i] : ls.filter(like).pop(),
+    b = e.x.sets?.[i - 1];
+  return { w: (p || (has(b?.r) && like(b) ? b : {})).w ?? '', r: (ls[i] || ls[ls.length - 1])?.r ?? '' };
+};
+const withHelp = (e, i) => {
+  if (!canHelp(e.name)) return false;
+  const ls = e.last ? setsOf(e.last.e) : [],
+    p = ls[i] || ls[ls.length - 1],
+    b = e.x.sets?.[i - 1],
+    q = ls[i - 1];
+  if (has(b?.r) && !(p && q && !!q.help === !!b.help)) return !!b.help;
+  return p ? !!p.help : helped(e.name);
+};
 const seed = (e, i) => {
   const k = date + e.id + i,
-    s = e.x.sets?.[i] || {},
-    ls = e.last ? setsOf(e.last.e) : [],
-    p = ls[i] || ls[ls.length - 1] || {},
-    b = i ? e.x.sets?.[i - 1] || {} : {};
-  return (draft[k] ??= {
-    w: has(s.w) ? s.w : has(s.r) ? '' : ls.length ? (p.w ?? '') : (b.w ?? ''),
-    r: has(s.r) ? s.r : (p.r ?? ''),
-  });
+    s = e.x.sets?.[i] || {};
+  if (draft[k]) return draft[k];
+  const done = has(s.r),
+    help = done ? !!s.help : withHelp(e, i),
+    p = before_(e, i, help);
+  return (draft[k] = { w: has(s.w) ? s.w : done ? '' : p.w, r: done ? s.r : p.r, help });
 };
 const wtop = (xs, i) =>
   `<header class="wtop"><div class="row"><button class="plain" data-a="over">All exercises</button><button class="plain" data-a="tab" data-v="today">Close</button></div><div class="seg">${xs.map((e, n) => `<i class="${n === i ? 'c' : doneN(e) >= e.n ? 'd' : ''}"></i>`).join('')}</div></header>`;
@@ -1527,8 +1743,10 @@ const move = (e, go = '') => {
         ? 'Last ' + p.map(show).join(', ')
         : e.warm
           ? `${e.warm} warm-up ${e.warm === '1' ? 'set' : 'sets'}`
-          : '';
-  return `<${go ? 'button' : 'div'} class="move" ${go}><span><b>${esc(e.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="discs">${Array.from(
+          : helped(e.name)
+            ? 'Assisted'
+            : '';
+  return `<${go ? 'button' : 'div'} class="move" ${go}><span><b>${esc(nice(e.name))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="discs">${Array.from(
     { length: e.n },
     (_, i) => {
       const r = e.x.sets?.[i]?.r;
@@ -1597,18 +1815,19 @@ function vWorkout() {
     un = e.x.unit || u,
     prev = e.last && setsOf(e.last.e),
     beat = prev && (prev[si] || prev[prev.length - 1]);
-  return `${wtop(xs, i)}<div data-ex="${esc(e.id)}"><div class="now-ex"><div><p class="sub">Exercise ${i + 1} of ${xs.length}</p><h1>${esc(e.name)}</h1>${e.warm ? `<p class="sub">${esc(e.warm)} warm-up ${e.warm === '1' ? 'set' : 'sets'} first</p>` : ''}</div>${body(lit([e]), facing([e]), `Trains ${muscles([e]).toLowerCase()}`, 'close')}</div>
+  return `${wtop(xs, i)}<div data-ex="${esc(e.id)}"><div class="now-ex"><div><p class="sub">Exercise ${i + 1} of ${xs.length}</p><h1>${esc(nice(e.name))}</h1>${e.warm ? `<p class="sub">${esc(e.warm)} warm-up ${e.warm === '1' ? 'set' : 'sets'} first</p>` : ''}${keyOf(e.name) === keyOf(e.plan) ? '' : `<p class="sub">In for ${esc(nice(e.plan))} today${doneN(e) ? '' : '. <button class="undo" data-a="unswap">Undo</button>'}</p>`}</div>${body(lit([e]), facing([e]), `Trains ${muscles([e]).toLowerCase()}`, 'close')}</div>
 <div class="discs large" role="group" aria-label="Sets">${Array.from({ length: e.n }, (_, n) => {
     const s = e.x.sets?.[n],
       d = has(s?.r);
-    return `<button class="bare" data-a="set" data-v="${n}" ${n === si ? 'aria-current="step"' : ''} aria-label="Set ${n + 1}${d ? ', ' + esc(show(s)) : ''}"><i class="${d ? 'y' : ''}">${d ? s.r : esc(aim(e.sets?.[n])) || n + 1}</i><small>${d ? (has(s.w) ? esc(s.w) + ' ' + esc(un) : 'BW') : 'Set ' + (n + 1)}</small></button>`;
+    return `<button class="bare" data-a="set" data-v="${n}" ${n === si ? 'aria-current="step"' : ''} aria-label="Set ${n + 1}${d ? ', ' + esc(show(s)) : ''}"><i class="${d ? 'y' : ''}">${d ? s.r : esc(aim(e.sets?.[n])) || n + 1}</i><small>${d ? esc(load(s)) + (has(s.w) && s.w ? ' ' + esc(un) : '') : 'Set ' + (n + 1)}</small></button>`;
   }).join('')}</div>
 ${
   full
     ? `<div class="card lift"><h2 class="ctr" style="font-size:22px">All ${e.n} sets logged</h2><button class="go big" data-a="ex" data-v="${i + 1}">${i + 1 < xs.length ? 'Next exercise' : 'Finish up'}</button></div>`
     : `<div class="card lift"><div class="row"><h2>Set ${si + 1}${t ? `: ${/\d$/.test(t) ? esc(t.replace('-', ' to ')) + ' reps' : esc(t).toLowerCase()}` : ''}</h2>${beat ? `<p class="beat">Beat ${esc(show(beat).replace('×', ' × '))}</p>` : ''}</div>
+${canHelp(e.name) ? `<div class="row help"><span><b>Assisted</b><br><span class="mute sm">${d.help ? 'Type how much the machine takes off' : 'Turn on for the machine or a band'}</span></span><button class="tog" role="switch" aria-label="Assisted" aria-checked="${d.help}" data-a="help"></button></div>` : ''}
 ${[
-  ['w', 'load', un],
+  ['w', 'load', un + (canHelp(e.name) ? (d.help ? ' of help' : ' added') : '')],
   ['r', 'reps', 'reps'],
 ]
   .map(
@@ -1618,8 +1837,8 @@ ${[
   .join('')}
 <button class="go big" data-a="logset">${was ? 'Save set' : 'Log set'}</button>${was ? '<button class="plain" data-a="clearset">Clear this set</button>' : ''}</div>`
 }
-<div class="row" style="margin-top:16px"><button data-a="ex" data-v="${i - 1}" ${i ? '' : 'disabled'}>Previous</button><button data-a="ex" data-v="${i + 1}">${full ? 'Next' : 'Skip'}</button></div>
-<details id="d-${esc(e.id)}" style="margin-top:10px"><summary>${e.note ? 'Form cues and options' : 'Options'}</summary>${e.note ? `<p style="margin-bottom:14px">${esc(e.note)}</p>` : ''}<label for="n-${esc(e.id)}" class="mute sm">Machine taken? Rename for today</label><input class="txt" id="n-${esc(e.id)}" style="background:var(--card);margin-top:6px" data-s="name" autocomplete="off" value="${esc(e.name)}"><button style="margin-top:10px" data-a="addset">Add a set</button></details></div>`;
+<div class="trio"><button data-a="ex" data-v="${i - 1}" ${i ? '' : 'disabled'}>Previous</button><button data-a="swap">${swapIcon}Swap</button><button data-a="ex" data-v="${i + 1}">${full ? 'Next' : 'Skip'}</button></div>
+<details id="d-${esc(e.id)}" style="margin-top:10px"><summary>${e.note ? 'Form cues and options' : 'Options'}</summary>${e.note ? `<p style="margin-bottom:14px">${esc(e.note)}</p>` : ''}<div class="duo"><button data-a="addset">Add a set</button>${e.x.added && !doneN(e) && !w?.ex?.some(p => p.id === e.id) ? '<button data-a="dropex">Take it out</button>' : ''}</div></details></div>`;
 }
 function vProgress() {
   const c = cfg(),
@@ -1643,27 +1862,30 @@ function vProgress() {
     ['Steps', d => [has(day(d).steps) && (!goalOn(d) || day(d).steps >= goalOn(d))]],
   ];
   const names = [
-    ...new Set(
-      ids('logs').flatMap(d =>
+    ...ids('logs')
+      .flatMap(d =>
         Object.values(log(d).ex || {})
           .filter(e => setsOf(e).length)
-          .map(e => e.name),
-      ),
-    ),
+          .map(e => nice(e.name)),
+      )
+      /* one line for an exercise, under its latest name, whatever it was called before */
+      .reduceRight((m, n) => (m.has(keyOf(n)) ? m : m.set(keyOf(n), n)), new Map())
+      .values(),
   ].sort();
   /* opens on the heaviest lift */
   if (!names.includes(exName)) {
     const most = {};
     for (const d of ids('logs'))
       for (const e of Object.values(log(d).ex || {}))
-        for (const x of setsOf(e)) most[e.name] = Math.max(most[e.name] || 0, +x.w || 0);
-    exName = Object.keys(most).sort((a, b) => most[b] - most[a])[0] || '';
+        for (const x of setsOf(e)) most[keyOf(e.name)] = Math.max(most[keyOf(e.name)] || 0, signed(x));
+    exName = names.sort((a, b) => most[keyOf(b)] - most[keyOf(a)])[0] || '';
+    names.sort();
   }
   const hist = ids('logs')
     .reverse()
     .flatMap(d =>
       Object.values(log(d).ex || {})
-        .filter(e => e.name === exName && setsOf(e).length)
+        .filter(e => keyOf(e.name) === keyOf(exName) && setsOf(e).length)
         .map(e => [d, e]),
     );
   /* sets done against sets planned, per muscle, for the week on show */
@@ -1683,8 +1905,9 @@ function vProgress() {
   const best = hist
       .slice(0, 7)
       .reverse()
-      .map(([d, e]) => [d, setsOf(e).reduce((a, s) => (((s.w || 0) - (a.w || 0) || s.r - a.r) > 0 ? s : a))]),
-    val = s => (has(s.w) ? +s.w : +s.r),
+      .map(([d, e]) => [d, setsOf(e).reduce((a, s) => ((signed(s) - signed(a) || s.r - a.r) > 0 ? s : a))]),
+    heavy = best.some(b => signed(b[1])),
+    val = s => (heavy ? signed(s) : +s.r),
     top = Math.max(...best.map(b => val(b[1]))),
     low = Math.min(...best.map(b => val(b[1])));
   return `${top_('Progress', out())}
@@ -1726,7 +1949,7 @@ ${
 }
 <section><h2>Lifts</h2>${
     names.length
-      ? `<div class="choose"><select id="exsel" aria-label="Exercise" data-f="exsel">${names.map(n => `<option ${n === exName ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div><div class="climb">${best.map(([d, s]) => `<div><b>${val(s)}</b><i style="height:${Math.round(34 + (top > low ? (val(s) - low) / (top - low) : 0.5) * 92)}px"></i><small>${fmt(d, { month: 'numeric', day: 'numeric' })}</small></div>`).join('')}</div><p class="mute sm ctr">Best set each session, ${has(best[best.length - 1][1].w) ? esc(hist[0][1].unit || cfg().unit) : 'reps'}</p><details id="alls" style="margin-top:8px"><summary>All sessions</summary><table>${hist.map(([d, e]) => `<tr><td class="mute">${fmt(d)}</td><td>${setsOf(e).map(show).map(esc).join(', ')} ${setsOf(e).some(x => has(x.w)) ? esc(e.unit || '') : ''}</td></tr>`).join('')}</table></details>`
+      ? `<div class="choose"><select id="exsel" aria-label="Exercise" data-f="exsel">${names.map(n => `<option ${n === exName ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div><div class="climb">${best.map(([d, s]) => `<div><b>${heavy ? load(s) : val(s)}</b><i style="height:${Math.round(34 + (top > low ? (val(s) - low) / (top - low) : 0.5) * 92)}px"></i><small>${fmt(d, { month: 'numeric', day: 'numeric' })}</small></div>`).join('')}</div><p class="mute sm ctr">Best set each session, ${heavy ? esc(hist[0][1].unit || cfg().unit) : 'reps'}${best.some(b => b[1].help) ? '. Minus is help from the machine' : ''}</p><details id="alls" style="margin-top:8px"><summary>All sessions</summary><table>${hist.map(([d, e]) => `<tr><td class="mute">${fmt(d)}</td><td>${setsOf(e).map(show).map(esc).join(', ')} ${setsOf(e).some(x => x.w) ? esc(e.unit || '') : ''}</td></tr>`).join('')}</table></details>`
       : '<p class="mute">Log a workout and your best sets climb from here</p><div class="climb none">' +
         [30, 44, 58, 74, 92, 112].map(h => `<div><i style="height:${h}px"></i></div>`).join('') +
         '</div>'
@@ -1812,7 +2035,7 @@ ${mealsOn(t, f).length ? '<button class="big" style="margin-top:24px;height:54px
     : ''
 }
 ${c.coach ? `<section><h2>Weekly check-in</h2><p class="mute">Send your week to ${esc(c.coach)}, then load whatever it changes</p><button class="go big" style="margin-top:18px" data-a="sheet" data-v="coach">Check in</button></section>` : ''}
-<p class="mute ctr" style="margin-top:44px">Food targets are in settings. ${c.coach ? 'Exercises change through your check-in.' : 'Your coach changes the exercises.'}</p></div>`;
+<p class="mute ctr" style="margin-top:44px">Food targets are in settings. Look inside a workout to change its exercises.</p></div>`;
 }
 
 /* ---- weight graph: solid average up to the last weigh-in, dashed path from there to stage weight ---- */
@@ -2135,6 +2358,17 @@ shell.addEventListener('input', ev => {
     wanted = t.value;
     $('.shelves').hidden = !!wanted.trim();
     $('#found').innerHTML = onShelf();
+  } else if (f === 'hunt') {
+    lib.hunt = t.value;
+    $('#places').hidden = !!lib.hunt.trim();
+    $('#rack').innerHTML = onRack();
+    drawFigures($('#rack'));
+  } else if (f === 'aim') {
+    const v = t.value.trim().slice(0, 12),
+      say = /^(max|fail.*|to fail.*)$/i.test(v) ? 'To failure' : v.replace(/\s*(–|—|to|-)\s*/g, '-');
+    setParts(arg, ex =>
+      ex.map(e => (e.id === part ? { ...e, sets: e.sets.map((r, j) => (j === +t.dataset.i ? say : r)) } : e)),
+    );
   } else if (f === 'weigh') {
     v = num(t.value);
     if (!bad(Number.isNaN(v) || v > MOST[meal.w.u])) {
@@ -2192,12 +2426,6 @@ shell.addEventListener('input', ev => {
       const u = t.dataset.un,
         g = +t.dataset.goal;
       $('#l-' + q).textContent = against(v, g, u);
-    }
-  } else if (t.dataset.s) {
-    const id = t.closest('[data-ex]').dataset.ex,
-      s = t.dataset.s;
-    if (s === 'name') {
-      if (t.value.trim()) save('logs/' + date, { date, workout: keyFor(date), ex: { [id]: { name: t.value.trim() } } });
     }
   } else if (t.dataset.d) {
     const e = list()[cur[date]];
@@ -2357,6 +2585,92 @@ document.addEventListener('click', ev => {
     meal = weighing(foodOf({ w: { id: v } }));
     drawSheet();
     $('#w-n').focus();
+    return;
+  }
+  if (a === 'swap') {
+    const e = list()[cur[date]];
+    openLib({ mode: 'swap', k: keyFor(date), id: e.id, name: e.name });
+    return;
+  }
+  if (a === 'addex') {
+    openLib({ mode: 'add', k: keyFor(date) });
+    return;
+  }
+  if (a === 'addto' || a === 'swapin') {
+    openLib(
+      a === 'addto'
+        ? { mode: 'add', k: arg, plan: true }
+        : { mode: 'swap', k: arg, id: part, name: partOf().name, plan: true },
+    );
+    return;
+  }
+  if (a === 'place' || a === 'kit') {
+    lib[a] = a === 'kit' && lib.kit === v ? '' : v;
+    const y = b.parentElement.scrollLeft;
+    drawSheet();
+    $(a === 'kit' ? '.kits' : '#places').scrollLeft = y;
+    return;
+  }
+  if (a === 'choose') {
+    const name = cap(lib.hunt.trim());
+    lib.pick = lib.all.find(x => x.id === v) || { id: keyOf(name), name, base: name };
+    drawSheet();
+    return;
+  }
+  if (a === 'rack') {
+    lib.pick = null;
+    drawSheet();
+    return;
+  }
+  if (a === 'put') {
+    put(v === 'always');
+    const back = lib.plan && lib.k;
+    lib = null;
+    if (back) {
+      sheet = part && partOf() ? 'part' : 'workout';
+      drawSheet();
+      return;
+    }
+    over = false;
+    closeSheet();
+    app.scrollTop = 0;
+    return;
+  }
+  if (a === 'part' || a === 'whole') {
+    part = a === 'part' ? v : '';
+    sure = false;
+    sheet = a === 'part' ? 'part' : 'workout';
+    drawSheet();
+    return;
+  }
+  if (a === 'fewer' || a === 'more') {
+    setParts(arg, ex =>
+      ex.map(e =>
+        e.id === part ? { ...e, sets: a === 'more' ? [...e.sets, e.sets[e.sets.length - 1]] : e.sets.slice(0, -1) } : e,
+      ),
+    );
+    drawSheet();
+    return;
+  }
+  if (a === 'shift') {
+    setParts(arg, ex => {
+      const i = ex.findIndex(e => e.id === part),
+        out = [...ex];
+      [out[i], out[i + +v]] = [out[i + +v], out[i]];
+      return out;
+    });
+    drawSheet();
+    return;
+  }
+  if (a === 'dropit') {
+    if (sure) {
+      const id = part;
+      part = '';
+      sheet = 'workout';
+      setParts(arg, ex => ex.filter(e => e.id !== id));
+    }
+    sure = !sure;
+    drawSheet();
     return;
   }
   if (a === 'shelves') {
@@ -2665,13 +2979,25 @@ document.addEventListener('click', ev => {
     n.value = d[f];
     n.removeAttribute('aria-invalid');
     return;
+  } else if (a === 'help') {
+    const e = list()[cur[date]],
+      i = +$('#dr').dataset.i,
+      d = seed(e, i);
+    d.help = !d.help;
+    d.w = before_(e, i, d.help).w;
+  } else if (a === 'unswap' || a === 'dropex') {
+    const e = list()[cur[date]];
+    save(L, { ...base(), ex: { [e.id]: a === 'unswap' ? { name: e.plan } : { added: false } } });
+    for (const x in draft) if (x.startsWith(date + e.id)) delete draft[x];
+    delete pos[date + e.id];
+    if (a === 'dropex') cur[date] = Math.min(cur[date], list().length);
   } else if (a === 'logset' || a === 'clearset') {
     const e = list()[cur[date]],
       i = +$('#dr').dataset.i,
       w = num($('#dw').value),
       n = num($('#dr').value, 1);
     if (a === 'clearset') {
-      setPatch(e.id, i, { w: null, r: null });
+      setPatch(e.id, i, { w: null, r: null, ...(e.x.sets?.[i]?.help ? { help: null } : {}) });
       delete draft[date + e.id + i];
     } else {
       if (!n || n > 200) {
@@ -2684,7 +3010,8 @@ document.addEventListener('click', ev => {
         $('#dw').focus();
         return;
       }
-      setPatch(e.id, i, { w, r: n });
+      const { help } = seed(e, i);
+      setPatch(e.id, i, { w, r: n, ...(help || e.x.sets?.[i]?.help ? { help: help || null } : {}) });
       delete draft[date + e.id + i];
     }
     delete pos[date + e.id];
@@ -2693,23 +3020,6 @@ document.addEventListener('click', ev => {
       e = list().find(x => x.id === id);
     save(L, { ...base(), ex: { [id]: { name: e.name, count: e.n + 1 } } });
     delete pos[date + id];
-  } else if (a === 'addex') {
-    const id = 'x' + Date.now().toString(36);
-    save(L, {
-      ...base(),
-      ex: { [id]: { name: 'New exercise', added: true, count: cfg().sets || 3, unit: cfg().unit } },
-    });
-    cur[date] = list().findIndex(x => x.id === id);
-    over = false;
-    render(true);
-    const d = document.getElementById('d-' + id);
-    if (d) {
-      d.open = true;
-      const n = document.getElementById('n-' + id);
-      n.focus();
-      n.select();
-    }
-    return;
   } else if (a === 'rate') save(L, { ...base(), rating: +v });
   else if (a === 'reopen') {
     reopen[date] = true;

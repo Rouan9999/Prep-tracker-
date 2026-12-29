@@ -14,6 +14,7 @@ database, which only gives signed-in people their own entries and photos and the
 | `js/coach.js` | Check-ins with an outside coach: writes the week to paste into a chat, reads the plan that comes back. Shown when `settings/app.coach` holds the coach's name |
 | `js/food.js` | The food log: a day's meals, its total, and saved meals |
 | `js/foods.js` | The food library: USDA numbers for foods that get weighed, the search, and what a weight comes to |
+| `js/moves.js` | The exercise library: names, equipment, stand-ins for an exercise that's taken, and the search |
 | `js/foodart.js` | Its drawings |
 | `js/photos.js` | Photos of meals: shrinks them, keeps them on the phone, sends and fetches them |
 | `js/store.js` | Sign-in, saving, offline copies |

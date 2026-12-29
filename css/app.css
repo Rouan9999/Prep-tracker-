@@ -318,6 +318,8 @@ html {
 }
 [data-a='step'],
 [data-a='nudge'],
+[data-a='fewer'],
+[data-a='more'],
 [data-a='drink'],
 [data-a='undrink'],
 [data-a='week'],
@@ -3278,4 +3280,120 @@ button.unshoot {
 .dows [aria-pressed='true'] {
   background: linear-gradient(var(--go1), var(--go2));
   color: var(--on);
+}
+
+/* the exercise library, swapping, and changing a planned exercise */
+.trio {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr 1fr;
+  gap: 10px;
+  margin-top: 16px;
+}
+.trio button {
+  padding-inline: 0;
+}
+.trio .i,
+.go > .i:first-child {
+  width: 21px;
+  height: 21px;
+  margin-inline-end: 7px;
+  vertical-align: -5px;
+}
+.undo {
+  min-height: 0;
+  padding: 12px 6px;
+  margin: -12px -6px;
+  background: none;
+  box-shadow: none;
+  font-size: inherit;
+  font-weight: 750;
+  color: var(--mark);
+}
+.help {
+  margin: 16px 0 4px;
+}
+.kits {
+  margin-top: 0;
+}
+.shelves[hidden] + .kits {
+  margin-top: 16px;
+}
+.kits button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-inline: 13px 15px;
+}
+.kits .i {
+  width: 21px;
+  height: 21px;
+}
+.picks {
+  margin-top: 10px;
+}
+.picks button {
+  min-height: 98px;
+  text-align: start;
+  white-space: normal;
+}
+.picks .mini {
+  width: 78px;
+  height: 90px;
+}
+.picks b {
+  font-size: 17px;
+  line-height: 1.2;
+}
+.picks small {
+  display: block;
+  margin-top: 3px;
+  line-height: 1.4;
+}
+.picks button:disabled {
+  opacity: 0.45;
+}
+.aims {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+.aims input {
+  width: 74px;
+  height: 74px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  text-align: center;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  background: radial-gradient(circle closest-side, var(--b1) 66%, var(--b2) 69% 86%, var(--b1) 90%);
+  box-shadow: var(--s1);
+}
+.aims input:focus-visible {
+  outline: 3px solid var(--mark);
+  outline-offset: 2px;
+}
+.count {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 18px;
+}
+.count b {
+  min-width: 70px;
+  text-align: center;
+}
+.count button {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 24px;
+  font-weight: 500;
 }
