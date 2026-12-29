@@ -351,7 +351,10 @@ const filled = d => {
 };
 const cta = () => {
   const l = log(date),
-    w = wk(keyFor(date)),
+    ended = l.done || l.skipped;
+  /* once a finished workout has been looked at or cleared, it lives on the Workout page only */
+  if (ended && l.seen) return '';
+  const w = wk(keyFor(date)),
     ex = w?.ex || [],
     nx = ahead(1)[0],
     sets = ex.reduce((t, e) => t + (e.sets || []).length, 0);
@@ -374,7 +377,10 @@ const cta = () => {
               : '',
             'Train',
           ];
-  return `<button class="cta ${cls}" data-a="${cls === 'go' ? 'begin' : 'tab'}" data-v="workout"><span><b>${esc(t)}</b><small>${esc(s)}</small></span><span>${l.done ? tick : ''}${go}</span></button>`;
+  const inside = `<span><b>${esc(t)}</b><small>${esc(s)}</small></span><span>${l.done ? tick : ''}${go}</span>`;
+  return ended
+    ? `<div class="cta ${cls} ended"><button class="bare" data-a="seen" data-v="workout">${inside}</button><button class="bare" data-a="seen" aria-label="Clear this from Today"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>`
+    : `<button class="cta ${cls}" data-a="${cls === 'go' ? 'begin' : 'tab'}" data-v="workout">${inside}</button>`;
 };
 /* under the workout's overview: the way in */
 const startBar = () => {
@@ -563,8 +569,7 @@ function vToday() {
   const last = weights()
       .filter(x => x.d <= date)
       .pop(),
-    a = last && avg(last.d),
-    left = a && g ? a - g : null,
+    left = last && g ? last.w - g : null,
     wks = last && c.show ? gap(last.d, c.show) / 7 : 0;
   const mon = add(date, -((D(date).getDay() + 6) % 7)),
     wd = Array.from({ length: 7 }, (_, i) => add(mon, i)),
@@ -1959,7 +1964,7 @@ function vProgress() {
     top = Math.max(...best.map(b => val(b[1]))),
     low = Math.min(...best.map(b => val(b[1])));
   return `${top_('Progress', out())}
-<div class="figs"><div><b>${last ? one(last.w) : '–'}<span>lb</span></b><p>${last ? (last.d === t ? 'Today' : fmt(last.d)) : 'No weigh-in yet'}</p></div><div><b>${now ? now.toFixed(1) : '–'}</b><p>7-day average</p></div><div>${diff === null ? `<b>${now && g ? one(Math.max(0, now - g)) : '–'}</b><p>lb to go</p>` : `<b>${(diff > 0.05 ? '+' : diff < -0.05 ? '−' : '') + one(Math.abs(diff))}</b><p>vs last week</p>`}</div></div>
+<div class="figs"><div><b>${last ? one(last.w) : '–'}<span>lb</span></b><p>${last ? (last.d === t ? 'Today' : fmt(last.d)) : 'No weigh-in yet'}</p></div><div><b>${now ? now.toFixed(1) : '–'}</b><p>7-day average</p></div><div>${diff === null ? `<b>${last && g ? one(Math.max(0, last.w - g)) : '–'}</b><p>lb to go</p>` : `<b>${(diff > 0.05 ? '+' : diff < -0.05 ? '−' : '') + one(Math.abs(diff))}</b><p>vs last week</p>`}</div></div>
 <svg id="chart" role="img" aria-label="Weight over time, listed below"></svg>
 <div class="ground"><div class="sw">${[
     [28, '4 weeks'],
@@ -2572,6 +2577,12 @@ document.addEventListener('click', ev => {
   if (a === 'tab') {
     if (location.hash.slice(1) !== v) location.hash = v;
     else go(v);
+    return;
+  }
+  if (a === 'seen') {
+    save(L, { seen: true });
+    if (v) location.hash = v;
+    else render();
     return;
   }
   if (a === 'begin') {

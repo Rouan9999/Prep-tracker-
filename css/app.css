@@ -3472,3 +3472,47 @@ button.fuel {
   border-radius: 2px;
   background: var(--ink);
 }
+/* a finished workout: look at it, or clear it off Today */
+.cta.ended {
+  padding: 0;
+  gap: 0;
+  background: linear-gradient(var(--ok1), var(--ok));
+  box-shadow: var(--s1);
+  color: var(--okon);
+}
+.cta.ended.rest {
+  background: var(--face);
+  color: inherit;
+}
+.cta.ended button {
+  min-height: inherit;
+  color: inherit;
+}
+.cta.ended button:first-child {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 6px 8px 24px;
+  border-radius: 30px 0 0 30px;
+}
+.cta.ended button:first-child > span:last-child {
+  font-size: 17px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cta.ended button:last-child {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  border-radius: 0 30px 30px 0;
+}
+.cta.ended button:last-child .i {
+  width: 20px;
+  height: 20px;
+  opacity: 0.75;
+}
