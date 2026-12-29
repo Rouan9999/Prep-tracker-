@@ -3397,3 +3397,78 @@ button.unshoot {
   font-size: 24px;
   font-weight: 500;
 }
+
+/* the food score */
+.fuel {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+button.fuel {
+  display: grid;
+  width: 100%;
+  margin-top: 32px;
+}
+.fuel > span:last-child b {
+  display: block;
+  font-size: 18px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.fuel small {
+  display: block;
+  margin-top: 3px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--mute);
+}
+.dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+}
+.dial svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.dial circle {
+  fill: none;
+  stroke: var(--key);
+  stroke-width: 7;
+}
+.dial .on {
+  stroke: var(--mark);
+  stroke-linecap: round;
+}
+.dial b {
+  position: relative;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+.tally-up .pace {
+  margin-top: 14px;
+}
+.tally-up .fuel {
+  margin-top: 28px;
+}
+/* where each macro should be by now */
+.tally-up .tube {
+  position: relative;
+}
+.tube u {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 3px;
+  margin-inline-start: -1.5px;
+  border-radius: 2px;
+  background: var(--ink);
+}

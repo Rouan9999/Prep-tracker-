@@ -17,6 +17,7 @@ import {
 } from './food.js';
 import { drawing } from './foodart.js';
 import { amount, eats, foodOf, foods, GROUPS, MOST, portion, search, sides } from './foods.js';
+import { fuel } from './fuel.js';
 import { canHelp, findMoves, helped, inPlace, keyOf, KITS, nice, PLACES, shelfOf, standIns } from './moves.js';
 import { addPhoto, dropPhoto, forgetPhotos, pic, sendPhotos } from './photos.js';
 import {
@@ -507,6 +508,49 @@ const served = () => {
     ? `<button class="bare served" data-a="sheet" data-v="food" aria-label="See what you ate">${a.map(m => `<span>${dish(m)}${esc(KINDS[m.t] || 'Meal')}</span>`).join('')}</button>`
     : '';
 };
+/* what is dragging the food score down, and what to eat next to fix it */
+const fuelSays = (r, m, past) => {
+  const v = r.eaten,
+    far = k => N(Math.abs(Math.round(m[k] - v[k]))),
+    k = N(Math.abs(Math.round(m.kcal - day(date).food.kcal))),
+    ahead = x => v[x] > r.pace[x],
+    [worst, cost] = Object.entries(r.lost).sort((a, b) => b[1] - a[1])[0] || ['', 0];
+  if (r.over < 1) return past ? `Ended ${k} calories over` : `${k} calories over. Leave it there for today.`;
+  if (past && r.full < 0.9 && cost < 15) return `Good ratio, but ${k} calories short`;
+  if (cost < 6)
+    return past
+      ? 'Right on your macros'
+      : r.full < 1
+        ? 'Right on ratio. Keep it like that.'
+        : 'You hit your macros. That’s the job.';
+  if (worst === 'f' && ahead('f')) {
+    if (v.f > m.f)
+      return past ? `Fat ended ${far('f')} g over` : `Fat is ${far('f')} g over for the day. Lean only from here.`;
+    if (past) return 'Too much of it came from fat';
+    return `Fat ran ahead, ${far('f')} g left. Go lean${r.lost.p >= 6 ? ` and get your protein in` : ' from here'}.`;
+  }
+  if (worst === 'p') return past ? `Protein ended ${far('p')} g short` : `Protein is behind, ${far('p')} g to go`;
+  if (worst === 'c')
+    return ahead('c')
+      ? past
+        ? 'Heavy on carbs'
+        : 'Carbs ran ahead. Make the next one protein.'
+      : past
+        ? `Carbs ended ${far('c')} g short`
+        : `Light on carbs, ${far('c')} g left to eat`;
+  return past ? 'Low on fat' : `Barely any fat yet. You’ve got ${far('f')} g to use.`;
+};
+/* the food score: shows from the first meal, and once the day is over the calories you missed count too */
+const fuelLine = tag => {
+  const m = mac(),
+    r = m && fuel(day(date).food, m),
+    past = date < today();
+  if (!r) return '';
+  const none = r.score === null,
+    n = none ? 0 : Math.round((past ? r.earned : r.score) * 100),
+    c = 2 * Math.PI * 27;
+  return `<${tag} class="${tag === 'button' ? 'bare ' : ''}fuel" ${tag === 'button' ? 'data-a="sheet" data-v="food"' : ''}><span class="dial"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27"/>${n ? `<circle class="on" cx="32" cy="32" r="27" stroke-dasharray="${((n / 100) * c).toFixed(1)} ${c.toFixed(1)}"/>` : ''}</svg><b>${none ? '–' : n}</b></span><span><b>Food score</b><small>${none ? 'Add protein, carbs and fat to get one' : fuelSays(r, m, past)}</small></span></${tag}>`;
+};
 function vToday() {
   const c = cfg(),
     sg = goalOn(date),
@@ -556,7 +600,7 @@ ${
           const x = v.food?.[f] || 0;
           return `<div><p>${n}</p><p><b>${N(x)}</b>${mt[f] ? ` / ${N(mt[f])}` : ''} g</p><div class="tube">${x && mt[f] ? `<i style="width:${Math.min(100, (x / mt[f]) * 100)}%"></i>` : ''}</div></div>`;
         })
-        .join('')}</div>${served()}</section>`
+        .join('')}</div>${fuelLine('button')}${served()}</section>`
     : `<section><h2>Food</h2><p class="mute" style="margin:2px 0 16px">Set what you’re aiming for and log against it</p><button data-a="tab" data-v="setup">Set food targets</button></section>`
 }
 ${vWater()}
@@ -783,9 +827,9 @@ function vBoard() {
       ['Best day', ...ps.map(top)],
     ];
   const w = scores().worth || {},
-    worth = k => (k === 'food' ? (w.kcal || 0) + (w.protein || 0) + (w.carbs || 0) : w[k] || 0),
+    worth = k => (k === 'food' ? (w.food ?? (w.kcal || 0) + (w.protein || 0) + (w.carbs || 0)) : w[k] || 0),
     RULE = {
-      food: 'Calories, protein and carbs. Within 5% is full points. Going over loses points just like going under, except on protein.',
+      food: 'Your food score, earned as you eat. Protein, carbs and fat should keep up with your calories. Low protein and too much fat cost the most, extra protein is free, and going over on calories loses points.',
       workout: 'Finish it for all of them. Part of it earns part. Planned rest days don’t cost you.',
       steps: 'Your goal is a weekly average, so one slow day is fine while your week is on goal.',
       cardio:
@@ -1005,7 +1049,9 @@ SHEETS.food = () => {
     rest = loose(date),
     row = (id, x, name, small) =>
       `<button class="bare ate ${id === fresh ? 'fresh' : ''}" data-a="meal" data-v="${id}">${dish(x)}<span><b>${esc(name)}</b><small>${small}</small></span><em>${has(x.kcal) ? N(x.kcal) : '–'}<small>cal</small></em></button>`,
-    left = (m.kcal || 0) - (e.kcal || 0);
+    left = (m.kcal || 0) - (e.kcal || 0),
+    pace = fuel(e, m)?.pace || {},
+    mark = k => (has(pace[k]) ? `<u style="left:${Math.min(100, (pace[k] / m[k]) * 100).toFixed(1)}%"></u>` : '');
   return [
     'Food',
     `<div class="tally-up"><p><b>${N(Math.abs(Math.round(m.kcal ? left : e.kcal || 0)))}</b> ${m.kcal ? `cal ${left < 0 ? 'over' : 'left'} of ${N(m.kcal)}` : 'cal'}</p>${tip ? `<p class="mute sm">${esc(tip)}</p>` : ''}<div class="mac">${FOOD.slice(
@@ -1013,9 +1059,11 @@ SHEETS.food = () => {
     )
       .map(
         ([k, n, u]) =>
-          `<div><p>${n}</p><p><b>${N(e[k] || 0)}</b>${m[k] ? ` / ${N(m[k])}` : ''}${u}</p><div class="tube">${e[k] && m[k] ? `<i style="width:${Math.min(100, (e[k] / m[k]) * 100)}%"></i>` : ''}</div></div>`,
+          `<div><p>${n}</p><p><b>${N(e[k] || 0)}</b>${m[k] ? ` / ${N(m[k])}` : ''}${u}</p><div class="tube">${e[k] && m[k] ? `<i style="width:${Math.min(100, (e[k] / m[k]) * 100)}%"></i>` : ''}${mark(k)}</div></div>`,
       )
-      .join('')}</div></div>
+      .join(
+        '',
+      )}</div>${Object.keys(pace).length ? '<p class="mute sm pace">The marks show where each should be by now, for the calories you’ve eaten</p>' : ''}${fuelLine('div')}</div>
 <button class="go big" data-a="sheet" data-v="eat">Log food</button>
 <div class="plates">${meals(date)
       .map(x =>
