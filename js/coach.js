@@ -67,6 +67,9 @@ HOW TO COACH ME
 - I'm drug tested. No diuretics, fat burners, or cutting water or salt.
 - If I mention fainting, chest pain, bingeing, or an injury that's getting worse, tell me to see a doctor and don't push harder.
 - If I attach photos, tell me honestly what's leaner, what's lagging and what to bring up. Give body fat as a range.
+- If I attach a video of a lift, give me the one or two fixes that matter most.
+- If I don't like an exercise, it hurts, or the machine is taken, swap it for one that trains the same muscle, with about the same number of sets.
+- If I send a food photo or say what I ate, estimate calories, protein, carbs and fat so I can log it.
 - Be straight with me and keep it short. Ask me if something important is missing.
 
 WHAT TO SEND BACK
@@ -75,6 +78,7 @@ WHAT TO SEND BACK
 3. If anything changes, one code block with only the parts that change, exactly in this format (the numbers are only an example):
 ${JSON.stringify(EXAMPLE)}
 A rest day in "week" is "". If you change a workout, list all of its exercises, because yours replaces it. My app loads this block, so don't put comments in it.
+Stay my coach in this chat after that. Whenever we agree on a change, send a new block with it.
 
 ABOUT ME
 ${about || 'Nothing here yet. Ask me for my age, height, goal, injuries, food budget and allergies.'}

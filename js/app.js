@@ -1615,9 +1615,9 @@ let answer = null; // what the pasted reply would change
 SHEETS.coach = () => {
   const who = esc(cfg().coach);
   return [
-    'Weekly check-in',
-    `<ol class="ways"><li><h3>Copy your week</h3><p class="mute">Your weight, food, steps, cardio, lifts and plan, ready to paste</p><button class="go big" data-a="copy">Copy my week</button><textarea id="out" rows="4" readonly hidden aria-label="Your week"></textarea></li>
-<li><h3>Send it to ${who}</h3><p class="mute">Paste it in a chat and add front, side and back photos</p><a class="big" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ${who}</a></li>
+    'Check in',
+    `<ol class="ways"><li><h3>Copy your last two weeks</h3><p class="mute">Your weight, food, steps, cardio, lifts and plan, ready to paste</p><button class="go big" data-a="copy">Copy my logs</button><textarea id="out" rows="4" readonly hidden aria-label="Your week"></textarea></li>
+<li><h3>Send it to ${who}</h3><p class="mute">Paste it in a chat. Add front, side and back photos, videos of your lifts, or anything you want changed.</p><a class="big" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ${who}</a></li>
 <li><h3>Load what it changes</h3><p class="mute">Copy the code block from its answer and paste it here</p><textarea id="reply" rows="3" data-f="reply" placeholder="Paste it here" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><div id="says">${says()}</div></li></ol>
 <label for="about" style="display:block;margin:34px 0 10px"><b>What ${who} should know about you</b><br><span class="mute sm">Age, height, division, injuries, budget, foods you hate. It goes with every check-in.</span></label><textarea id="about" rows="5" data-f="about">${esc(cfg().about)}</textarea>`,
   ];
@@ -2082,7 +2082,7 @@ ${athome(t) ? `<p class="mute" style="margin-top:22px">These are your numbers wh
 ${mealsOn(t, f).length ? '<button class="big" style="margin-top:24px;height:54px;font-size:17px" data-a="sheet" data-v="meals">See a full day of meals</button>' : ''}</section>`
     : ''
 }
-${c.coach ? `<section><h2>Weekly check-in</h2><p class="mute">Send your week to ${esc(c.coach)}, then load whatever it changes</p><button class="go big" style="margin-top:18px" data-a="sheet" data-v="coach">Check in</button></section>` : ''}
+${c.coach ? `<section><h2>Your coach</h2><p class="mute">Send your last two weeks to ${esc(c.coach)} any time, then load whatever it changes</p><button class="go big" style="margin-top:18px" data-a="sheet" data-v="coach">Check in</button></section>` : ''}
 <p class="mute ctr" style="margin-top:44px">Food targets are in settings. Look inside a workout to change its exercises.</p></div>`;
 }
 
