@@ -3876,6 +3876,20 @@ button.pile {
 .glass.mirror img {
   transform: scaleX(-1);
 }
+.lens .zoom {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  translate: -50% 0;
+  min-width: 48px;
+  height: 48px;
+  min-height: 0;
+  padding: 0 10px;
+  border-radius: 24px;
+  background: rgb(0 0 0 / 0.5);
+  font-size: 15px;
+  font-weight: 700;
+}
 .frame .count {
   position: absolute;
   font-size: 190px;

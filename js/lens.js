@@ -4,6 +4,9 @@ import { fromFile, fromVideo, shot } from './shots.js';
 
 const KEY = 'prep-camera'; // how it was set up last time, on this phone
 const TIMES = [0, 3, 10];
+/* A phone's camera chip lies on its side, and sizes are asked for the way it lies, also with the phone upright. Asked
+   for an upright picture, an iPhone cuts one out of the middle, which looks zoomed in by almost two. */
+const SIZE = { width: { ideal: 1920 }, height: { ideal: 1440 } };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const sign = d => `<svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const X = 'M6 6l12 12M18 6L6 18',
@@ -35,7 +38,7 @@ const open = (html, label, onShut = () => {}) => {
 
 /* `lines` are photos to line up with: [{name, id}], the best one first. `done` gets the frame once it is kept */
 export function openCamera({ title, tip, lines, done }) {
-  let set = { front: true, time: 10, line: 0 };
+  let set = { front: true, time: 10, line: 0, wide: true };
   try {
     set = { ...set, ...JSON.parse(localStorage.getItem(KEY)) };
   } catch {
@@ -49,7 +52,7 @@ export function openCamera({ title, tip, lines, done }) {
 
   const $ = open(
     `<header><button data-do="shut" aria-label="Close">${sign(X)}</button><b>${esc(title)}</b><button data-do="flip" aria-label="Switch camera">${sign(TURN)}</button></header>
-<div class="frame"><div class="glass"><video playsinline muted autoplay></video><img class="over" alt=""></div><canvas hidden></canvas><b class="count" aria-live="assertive"></b></div>
+<div class="frame"><div class="glass"><video playsinline muted autoplay></video><img class="over" alt=""><button class="zoom" data-do="zoom" hidden></button></div><canvas hidden></canvas><b class="count" aria-live="assertive"></b></div>
 <p class="tell">${esc(tip)}</p>
 <div class="picks"><button data-do="line"></button><button data-do="time"></button></div>
 <footer class="live"><label aria-label="Pick from your photos">${sign(ROLL)}<input type="file" accept="image/*"></label><button class="snap" data-do="snap" aria-label="Take the photo"></button><i></i></footer>
@@ -69,6 +72,23 @@ export function openCamera({ title, tip, lines, done }) {
   const stop = () => {
     stream?.getTracks().forEach(t => t.stop());
     stream = null;
+    $('.zoom')?.toggleAttribute('hidden', true);
+  };
+  const track = () => stream?.getVideoTracks()[0];
+  /* as wide as this camera goes, or its normal lens. Phones without a wider one have nothing to pick */
+  const widen = async () => {
+    const t = track(),
+      z = t?.getCapabilities?.().zoom;
+    if (!z) return;
+    const to = set.wide ? z.min : Math.max(1, z.min);
+    if (t.getSettings().zoom !== to) await t.applyConstraints({ ...SIZE, zoom: { ideal: to } }).catch(() => {});
+    if (t !== track()) return;
+    $('.zoom').hidden = z.min >= 1;
+    $('.zoom').textContent = `${to}×`;
+    $('.zoom').setAttribute(
+      'aria-label',
+      set.wide ? 'Wide lens. Tap for the normal one' : 'Normal lens. Tap for the wide one',
+    );
   };
   const halt = () => {
     clearTimeout(ticking);
@@ -102,17 +122,16 @@ export function openCamera({ title, tip, lines, done }) {
     try {
       const s = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: {
-          facingMode: set.front ? 'user' : 'environment',
-          width: { ideal: 1440 },
-          height: { ideal: 1920 },
-        },
+        video: { facingMode: set.front ? 'user' : 'environment', ...SIZE },
       });
       if (mine !== turn) return s.getTracks().forEach(t => t.stop());
       stream = s;
       const v = $('video');
       v.srcObject = s;
       await v.play().catch(() => {});
+      if (mine !== turn) return;
+      await widen();
+      if (mine !== turn) return;
       $('.snap').disabled = false;
     } catch (e) {
       if (mine !== turn) return;
@@ -123,6 +142,15 @@ export function openCamera({ title, tip, lines, done }) {
           : 'The camera won’t open here. Pick a photo you already took.',
       );
     }
+  };
+  /* Every new start can bring up the phone's question about the camera, so one that still runs is used again */
+  const wake = () => {
+    const t = track();
+    if (t?.readyState !== 'live') return start();
+    $('video')
+      .play()
+      .catch(() => {});
+    if (t.muted) setTimeout(() => t === track() && t.muted && !document.hidden && start(), 1500);
   };
   const beep = high => {
     try {
@@ -153,8 +181,6 @@ export function openCamera({ title, tip, lines, done }) {
     $('.kept').hidden = false;
     $('[data-do=flip]').hidden = true;
     tell('');
-    stop();
-    turn++;
   };
   const take = () => {
     halt();
@@ -181,15 +207,12 @@ export function openCamera({ title, tip, lines, done }) {
     $('.frame').classList.remove('flash');
     tell(tip);
     draw();
-    start();
+    wake();
   };
-  /* the phone takes the camera away while the app is in the background */
+  /* the phone pauses the camera while the app is in the background, and gives it back after */
   const hidden = () => {
-    if (frame) return;
-    if (document.hidden) {
-      halt();
-      stop();
-    } else start();
+    if (document.hidden) halt();
+    else if (!frame) wake();
   };
   document.addEventListener('visibilitychange', hidden);
 
@@ -209,6 +232,10 @@ export function openCamera({ title, tip, lines, done }) {
     } else if (a === 'time') {
       set.time = TIMES[(TIMES.indexOf(set.time) + 1) % TIMES.length];
       draw();
+    } else if (a === 'zoom') {
+      set.wide = !set.wide;
+      draw();
+      widen();
     } else if (a === 'snap') {
       if (ticking) return halt();
       tell('');

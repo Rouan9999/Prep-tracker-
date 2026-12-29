@@ -1,7 +1,8 @@
 // Cartoon heads that react to the score. This file only knows how to draw: what somebody looks like (`look`) comes
 // with the scores from the database, so nobody's likeness is in here.
-// look: {hair: 'afro' | 'curls', hairColor, skin, eyes, lips: colors, long, jaw, lid, nose, brow, size (how big the hair is, 1 is
-//        huge): numbers, phones: a color, glasses, studs, goatee, stache: true}
+// look: {hair: 'afro' | 'curls', hairColor, skin, eyes, lips, lipsLow, phones: colors, long, jaw, lid, nose, full,
+//        brow, size (how far the hair stands off, 1 is huge), high (a higher hairline): numbers,
+//        glasses, studs, goatee, stache: true}
 const N = n => +n.toFixed(1);
 const COLOR = /^#[0-9a-f]{6}$/i;
 /* a little randomness that is the same every time */
@@ -66,7 +67,7 @@ const afroBox = (full, size) => {
     low = 130 + (50 * h - 30) * size;
   return { rx: 62 + (99 * h - 62) * size, ry: (low - top) / 2, cy: (low + top) / 2 };
 };
-function afro(id, c, full, size) {
+function afro(id, c, full, size, high) {
   const roll = dice(77),
     { rx, ry, cy } = afroBox(full, size),
     R = ry,
@@ -81,9 +82,14 @@ function afro(id, c, full, size) {
     fuzz = '';
   for (let i = 0; i < n; i++) {
     const a = ((i + roll() * 0.6) / n) * 6.283,
-      r = 5 + roll() * 6;
-    edge += `<circle cx="${N(120 + Math.cos(a) * (rx - 2))}" cy="${N(cy + Math.sin(a) * (ry - 2))}" r="${N(r)}"/>`;
-    fuzz += coil(120 + Math.cos(a + 0.05) * (rx + 5), cy + Math.sin(a + 0.05) * (ry + 5), 2.6 + roll() * 1.8);
+      tuft = Math.max(0, -Math.sin(a)) * (1 - size) * (3 + 7 * Math.abs(Math.sin(a * 5 + 1))),
+      r = 5 + roll() * 6 + tuft * 0.5;
+    edge += `<circle cx="${N(120 + Math.cos(a) * (rx - 2))}" cy="${N(cy + Math.sin(a) * (ry - 2 + tuft))}" r="${N(r)}"/>`;
+    fuzz += coil(
+      120 + Math.cos(a + 0.05) * (rx + 5),
+      cy + Math.sin(a + 0.05) * (ry + 5 + tuft * 1.4),
+      2.6 + roll() * 1.8,
+    );
   }
   const tone = ['', '', ''];
   for (let i = 0; i < (rx * ry) / 26; i++) {
@@ -104,7 +110,7 @@ function afro(id, c, full, size) {
   return {
     box: [cy, rx, ry],
     back: `<g fill="url(#${id}h)"><ellipse cx="120" cy="${N(cy)}" rx="${N(rx)}" ry="${N(ry)}"/>${edge}</g>${line(fuzz, 2.2, c, 1)}${line(tone[0], 2.4, mix(c, '#000000', 0.5), 0.8)}${line(tone[1], 2.2, mix(c, '#ffffff', 0.13), 0.9)}${line(tone[2], 2.2, mix(c, '#ffffff', 0.27), 0.9)}`,
-    front: `<path d="M57 130C52 104 58 84 70 72C98 54 142 54 170 72C182 84 188 104 183 130Q176 128 175 116C174 104 171 98 166 93C150 85 90 85 74 93C69 98 66 104 65 116Q64 128 57 130Z" fill="url(#${id}h)"/>${line(low, 2.2, mix(c, '#ffffff', 0.13), 0.8)}`,
+    front: `<g transform="translate(0 ${N(-high)})"><path d="M57 130C52 104 58 84 70 72C98 54 142 54 170 72C182 84 188 104 183 130Q176 128 175 116C174 104 171 98 166 93C150 85 90 85 74 93C69 98 66 104 65 116Q64 128 57 130Z" fill="url(#${id}h)"/>${line(low, 2.2, mix(c, '#ffffff', 0.13), 0.8)}</g>`,
   };
 }
 
@@ -243,13 +249,13 @@ export function face(look, mood, id, cls = '') {
     deep = mix(skin, '#1c0907', 0.58),
     hairC = col('hairColor', '#1d1716'),
     lips = col('lips', mix(skin, '#b0403f', 0.4)),
-    lipsLow = mix(lips, '#ffffff', 0.14),
+    lipsLow = col('lipsLow', mix(lips, '#ffffff', 0.14)),
     lipsUp = mix(lips, '#2a0a0a', 0.2),
     iris = col('eyes', '#3a2418'),
     slim = num('long', 0),
     jaw = num('jaw', 0),
     browW = num('brow', 7);
-  const hair = (look.hair === 'curls' ? curls : afro)(id, hairC, m.hair, sized(look));
+  const hair = (look.hair === 'curls' ? curls : afro)(id, hairC, m.hair, sized(look), num('high', 0));
 
   /* the head: `long` narrows it, `jaw` squares it off */
   const w = 59 - slim * 6,
@@ -260,7 +266,7 @@ export function face(look, mood, id, cls = '') {
   const head = `M${N(L)} 126C${N(L - 2)} 82 ${N(120 - w * 0.55)} 62 120 62C${N(120 + w * 0.55)} 62 ${N(Rr + 2)} 82 ${N(Rr)} 126C${N(Rr)} 158 ${N(Rr - 3)} 182 ${N(120 + j)} ${N(chin - 19)}C${N(120 + j * 0.66)} ${N(chin - 3)} ${N(120 + 14)} ${chin} 120 ${chin}C${N(120 - 14)} ${chin} ${N(120 - j * 0.66)} ${N(chin - 3)} ${N(120 - j)} ${N(chin - 19)}C${N(L + 3)} 182 ${N(L)} 158 ${N(L)} 126Z`;
   const ear = s => {
     const x = 120 + s * (w + 3);
-    return `<ellipse cx="${N(x)}" cy="146" rx="11" ry="17" fill="${mix(skin, dim, 0.35)}"/><path d="M${N(x + s * 3)} 137c${N(s * 5)} 4 ${N(s * 4)} 13 ${N(-s * 1)} 17" fill="none" stroke="${deep}" stroke-width="2.200" stroke-linecap="round" opacity=".5"/>${look.studs ? `<circle cx="${N(x + s * 2)}" cy="163" r="4" fill="#f4f7fb"/><circle cx="${N(x + s * 2 - 1.2)}" cy="161.800" r="1.500" fill="#fff"/><circle cx="${N(x + s * 2)}" cy="163" r="4" fill="none" stroke="#9aa5b4" stroke-width=".8"/>` : ''}`;
+    return `<ellipse cx="${N(x)}" cy="${look.phones ? 150 : 146}" rx="11" ry="${look.phones ? 19 : 17}" fill="${mix(skin, dim, 0.35)}"/><path d="M${N(x + s * 3)} 137c${N(s * 5)} 4 ${N(s * 4)} 13 ${N(-s * 1)} 17" fill="none" stroke="${deep}" stroke-width="2.200" stroke-linecap="round" opacity=".5"/>`;
   };
 
   /* eyes */
@@ -323,7 +329,7 @@ export function face(look, mood, id, cls = '') {
   const full = 1 + num('full', 0) * (['flat', 'smirk', 'pout'].includes(m.mouth) ? 0.16 : 0.03),
     lipsBig = `<g transform="translate(120 ${my}) scale(${(1 + (full - 1) * 0.5).toFixed(2)} ${full.toFixed(2)}) translate(-120 ${-my})">${MOUTH[m.mouth]}</g>`;
   const beard = look.goatee
-    ? `<path d="M${N(L + 9)} 184Q${N(120 - j * 0.86)} ${chin - 14} ${N(120 - j * 0.5)} ${chin - 13}Q120 ${chin - 19} ${N(120 + j * 0.5)} ${chin - 13}Q${N(120 + j * 0.86)} ${chin - 14} ${N(Rr - 9)} 184Q${N(120 + j + 2)} ${chin - 16} ${N(120 + j * 0.66)} ${N(chin - 3)}C${N(120 + j * 0.4)} ${chin} 134 ${chin} 120 ${chin}S${N(120 - j * 0.4)} ${chin} ${N(120 - j * 0.66)} ${N(chin - 3)}Q${N(120 - j - 2)} ${chin - 16} ${N(L + 9)} 184Z" fill="${hairC}" opacity=".78"/>`
+    ? `<path d="M${N(120 - j * 0.95)} ${chin - 21}Q${N(120 - j * 0.6)} ${chin - 9} ${N(120 - j * 0.3)} ${chin - 9}Q120 ${chin - 12} ${N(120 + j * 0.3)} ${chin - 9}Q${N(120 + j * 0.6)} ${chin - 9} ${N(120 + j * 0.95)} ${chin - 21}Q${N(120 + j * 0.9)} ${chin + 4} 120 ${chin + 4}T${N(120 - j * 0.95)} ${chin - 21}Z" fill="${hairC}" opacity=".72"/>`
     : '';
   const stache =
     look.stache && !['roar', 'wail'].includes(m.mouth)
@@ -399,7 +405,7 @@ export function face(look, mood, id, cls = '') {
     kitLow = mix(kit, white ? '#46577c' : '#000000', white ? 0.42 : 0.6),
     kitLit = mix(kit, '#ffffff', white ? 0.9 : 0.5),
     normal = afroBox(1, sized(look)),
-    bt = N(look.hair === 'curls' ? 11 : normal.cy - normal.ry + 10),
+    bt = N(look.hair === 'curls' ? 11 : normal.cy - normal.ry + 4),
     bx = N(look.hair === 'curls' ? 23 : 120 - normal.rx * 0.99),
     band = `M50 140C${bx} 100 ${N(bx + 2)} ${bt} 120 ${bt}S${N(240 - bx)} 100 190 140`,
     [cy, rx, ry] = hair.box;
@@ -409,7 +415,19 @@ export function face(look, mood, id, cls = '') {
   const cup = s => {
     const x = 120 + s * (w + 8);
     return look.phones
-      ? `<rect x="${N(x - 13)}" y="113" width="26" height="50" rx="13" fill="url(#${id}c)"${white ? ` stroke="${kitLow}" stroke-width="1.200"` : ''}/><rect x="${N(x - 13 - (s < 0 ? 0 : -15))}" y="118" width="11" height="40" rx="5.500" fill="${mix(kit, white ? '#46577c' : '#000000', white ? 0.28 : 0.65)}"/><path d="M${N(x + s * 1 - 5)} 122q3 -4 8 -4" fill="none" stroke="${kitLit}" stroke-width="2.400" stroke-linecap="round" opacity=".8"/>`
+      ? `<rect x="${N(x - 13)}" y="107" width="26" height="49" rx="13" fill="url(#${id}c)"${white ? ` stroke="${kitLow}" stroke-width="1.200"` : ''}/><rect x="${N(x - 13 - (s < 0 ? 0 : -15))}" y="112" width="11" height="39" rx="5.500" fill="${mix(kit, white ? '#46577c' : '#000000', white ? 0.28 : 0.65)}"/><path d="M${N(x + s * 1 - 5)} 116q3 -4 8 -4" fill="none" stroke="${kitLit}" stroke-width="2.400" stroke-linecap="round" opacity=".8"/>`
+      : '';
+  };
+
+  /* earrings hang below the headphones, and are drawn bigger on a small head so that they can still be seen */
+  const stud = s => {
+    const x = N(120 + s * (w + 5)),
+      y = 165,
+      q = cls ? 9 : 6.6,
+      star = N(q * 1.35),
+      n = N(q * 0.28);
+    return look.studs
+      ? `<circle cx="${x}" cy="${y}" r="${q}" fill="#c3d6f0" stroke="#6f7f99" stroke-width="1.500"/><path d="M${x} ${N(y - q * 0.72)}L${N(x + q * 0.72)} ${y}L${x} ${N(y + q * 0.72)}L${N(x - q * 0.72)} ${y}Z" fill="#fff"/><path class="glint" d="M${x} ${N(y - star)}Q${N(x + n)} ${N(y - n)} ${N(x + star)} ${y}Q${N(x + n)} ${N(y + n)} ${x} ${N(y + star)}Q${N(x - n)} ${N(y + n)} ${N(x - star)} ${y}Q${N(x - n)} ${N(y - n)} ${x} ${N(y - star)}Z" fill="#fff"/>`
       : '';
   };
 
@@ -419,5 +437,5 @@ export function face(look, mood, id, cls = '') {
 <radialGradient id="${id}n" cx=".4" cy=".25" r=".8"><stop stop-color="${mix(lit, '#ffffff', 0.12)}"/><stop offset="1" stop-color="${skin}" stop-opacity=".2"/></radialGradient>
 <linearGradient id="${id}c" x2="1" y2="1"><stop stop-color="${mix(kit, '#ffffff', white ? 0.8 : 0.18)}"/><stop offset=".5" stop-color="${mix(kit, kitLow, 0.3)}"/><stop offset="1" stop-color="${kitLow}"/></linearGradient>
 <clipPath id="${id}k"><path d="${head}"/></clipPath></defs>
-<g class="hair">${hair.back}${phones}</g>${ear(-1)}${ear(1)}<path d="${head}" fill="url(#${id}s)"/><g clip-path="url(#${id}k)">${beard}${blush}</g>${stache}${lipsBig}${nose}${m.shades ? '' : eye(0) + eye(1)}${brow(0)}${brow(1)}<g class="hair">${hair.front}</g>${cup(-1)}${cup(1)}${specs}${tears}${shades}${ding}${extra}</svg>`;
+<g class="hair">${hair.back}${phones}</g>${ear(-1)}${ear(1)}<path d="${head}" fill="url(#${id}s)"/><g clip-path="url(#${id}k)">${beard}${blush}</g>${stache}${lipsBig}${nose}${m.shades ? '' : eye(0) + eye(1)}${brow(0)}${brow(1)}<g class="hair">${hair.front}</g>${cup(-1)}${cup(1)}${stud(-1)}${stud(1)}${specs}${tears}${shades}${ding}${extra}</svg>`;
 }
