@@ -1,7 +1,7 @@
 // Cartoon heads that react to the score. This file only knows how to draw: what somebody looks like (`look`) comes
 // with the scores from the database, so nobody's likeness is in here.
-// look: {hair: 'afro' | 'curls', hairColor, skin, eyes, lips: colors, long, jaw, lid, nose, brow: numbers,
-//        glasses, phones, studs, goatee, stache: true}
+// look: {hair: 'afro' | 'curls', hairColor, skin, eyes, lips: colors, long, jaw, lid, nose, brow, size (how big the hair is, 1 is
+//        huge): numbers, phones: a color, glasses, studs, goatee, stache: true}
 const N = n => +n.toFixed(1);
 const COLOR = /^#[0-9a-f]{6}$/i;
 /* a little randomness that is the same every time */
@@ -59,12 +59,17 @@ const spiral = (x, y, r, turn, way, laps = 1.35) => {
 };
 
 /* An afro: one big soft cloud with a fuzzy edge and small coils all through it. */
-function afro(id, c, full) {
+/* its edges: `size` is how far it stands off the head, and a small one swings just as hard with the score */
+const afroBox = (full, size) => {
+  const h = 1 + (full - 1) * (1 + (1 - size) * (full < 1 ? 1.4 : 0.7)),
+    top = 62 - (122 * h - 38) * size,
+    low = 130 + (50 * h - 30) * size;
+  return { rx: 62 + (99 * h - 62) * size, ry: (low - top) / 2, cy: (low + top) / 2 };
+};
+function afro(id, c, full, size) {
   const roll = dice(77),
-    R = 90 * full,
-    cy = 100 - 36 * full,
-    rx = R * 1.1,
-    ry = R * 0.96,
+    { rx, ry, cy } = afroBox(full, size),
+    R = ry,
     n = 54,
     coil = (x, y, w) => {
       const a = roll() * 6.283,
@@ -81,7 +86,7 @@ function afro(id, c, full) {
     fuzz += coil(120 + Math.cos(a + 0.05) * (rx + 5), cy + Math.sin(a + 0.05) * (ry + 5), 2.6 + roll() * 1.8);
   }
   const tone = ['', '', ''];
-  for (let i = 0; i < 330; i++) {
+  for (let i = 0; i < (rx * ry) / 26; i++) {
     const a = roll() * 6.283,
       q = Math.sqrt(roll()) * 0.99,
       x = 120 + Math.cos(a) * q * rx,
@@ -97,6 +102,7 @@ function afro(id, c, full) {
   const line = (d, w, col, o) =>
     `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" opacity="${o}"/>`;
   return {
+    box: [cy, rx, ry],
     back: `<g fill="url(#${id}h)"><ellipse cx="120" cy="${N(cy)}" rx="${N(rx)}" ry="${N(ry)}"/>${edge}</g>${line(fuzz, 2.2, c, 1)}${line(tone[0], 2.4, mix(c, '#000000', 0.5), 0.8)}${line(tone[1], 2.2, mix(c, '#ffffff', 0.13), 0.9)}${line(tone[2], 2.2, mix(c, '#ffffff', 0.27), 0.9)}`,
     front: `<path d="M57 130C52 104 58 84 70 72C98 54 142 54 170 72C182 84 188 104 183 130Q176 128 175 116C174 104 171 98 166 93C150 85 90 85 74 93C69 98 66 104 65 116Q64 128 57 130Z" fill="url(#${id}h)"/>${line(low, 2.2, mix(c, '#ffffff', 0.13), 0.8)}`,
   };
@@ -209,15 +215,18 @@ function curls(id, c, full) {
     )
     .join('');
   return {
+    box: [100, N(out(206) - 120), N(96 - up(20))],
     back: `<path d="${ends}" fill="none" stroke="${c}" stroke-width="2.600" stroke-linecap="round"/><g fill="url(#${id}h)">${blob.join('')}</g>${layer([...wild, ...back], 8)}${layer(side, 8.5)}`,
     front: `<path d="M58 116C46 92 66 ${N(up(56) - 14)} 120 ${N(up(52) - 14)}S194 92 182 116Q172 104 160 104Q140 112 120 106Q98 112 82 104Q70 104 60 116Z" fill="url(#${id}h)"/>${layer(top, 8.5)}${layer(mid, 8.5)}${layer(fringe, 8)}`,
   };
 }
 
+const sized = look => (look.size > 0 && look.size <= 1 ? look.size : 1);
 /* where a crown sits, as a share of the picture's height: it rides on the hair, whatever the hair is up to */
 export const crownAt = (look, mood) => {
   const h = (MOODS[mood] || MOODS.neutral).hair,
-    top = look.hair === 'curls' ? 91 - 94 * (1 + (h - 1) * 1.1) : 94 - 122 * h;
+    box = afroBox(h, sized(look)),
+    top = look.hair === 'curls' ? 91 - 94 * (1 + (h - 1) * 1.1) : box.cy - box.ry - 6;
   return N(((top - 4) / 280) * 100);
 };
 
@@ -240,7 +249,7 @@ export function face(look, mood, id, cls = '') {
     slim = num('long', 0),
     jaw = num('jaw', 0),
     browW = num('brow', 7);
-  const hair = (look.hair === 'curls' ? curls : afro)(id, hairC, m.hair);
+  const hair = (look.hair === 'curls' ? curls : afro)(id, hairC, m.hair, sized(look));
 
   /* the head: `long` narrows it, `jaw` squares it off */
   const w = 59 - slim * 6,
@@ -383,15 +392,24 @@ export function face(look, mood, id, cls = '') {
           `<ellipse cx="${x + (i ? 10 : -10)}" cy="170" rx="14" ry="8" fill="#f0605a" opacity="${N(m.blush * 0.45) || 0.2}"/>`,
       ).join('')
     : '';
-  /* the headphones keep their size whatever the hair does: it bulges out of them on a good day and shrinks away on a bad one */
-  const band = 'M50 140C22 100 24 -8 120 -8S218 100 190 140';
+  /* The headphones are set for the hair on a normal day and keep that size: it bulges out of them on a good one and
+     shrinks away on a bad one. One color, and everything on them is shaded from it. */
+  const kit = typeof look.phones === 'string' ? col('phones', '#262a32') : '#262a32',
+    white = parseInt(kit.slice(3, 5), 16) > 140,
+    kitLow = mix(kit, white ? '#46577c' : '#000000', white ? 0.42 : 0.6),
+    kitLit = mix(kit, '#ffffff', white ? 0.9 : 0.5),
+    normal = afroBox(1, sized(look)),
+    bt = N(look.hair === 'curls' ? 11 : normal.cy - normal.ry + 10),
+    bx = N(look.hair === 'curls' ? 23 : 120 - normal.rx * 0.99),
+    band = `M50 140C${bx} 100 ${N(bx + 2)} ${bt} 120 ${bt}S${N(240 - bx)} 100 190 140`,
+    [cy, rx, ry] = hair.box;
   const phones = look.phones
-    ? `<clipPath id="${id}b"><ellipse cx="120" cy="${N(100 - 36 * m.hair)}" rx="${N(98 * m.hair)}" ry="${N(86 * m.hair)}"/></clipPath><g clip-path="url(#${id}b)"><path d="${band}" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="18" transform="translate(0 4)"/></g><path d="${band}" fill="none" stroke="#262a32" stroke-width="13"/><path d="M42 118C30 74 40 -11 120 -11" fill="none" stroke="#8b94a3" stroke-width="2.800" stroke-linecap="round" opacity=".85"/>`
+    ? `<clipPath id="${id}b"><ellipse cx="120" cy="${N(cy)}" rx="${N(rx)}" ry="${N(ry)}"/></clipPath><g clip-path="url(#${id}b)"><path d="${band}" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="18" transform="translate(0 4)"/></g><path d="${band}" fill="none" stroke="${kitLow}" stroke-width="14"/><path d="${band}" fill="none" stroke="${kit}" stroke-width="${white ? 11 : 13}"/><path d="M${N(bx + 20)} 118C${N(bx + 8)} 78 ${N(bx + 18)} ${N(bt - 3)} 120 ${N(bt - 3)}" fill="none" stroke="${kitLit}" stroke-width="2.800" stroke-linecap="round" opacity=".85"/>`
     : '';
   const cup = s => {
     const x = 120 + s * (w + 8);
     return look.phones
-      ? `<rect x="${N(x - 13)}" y="113" width="26" height="50" rx="13" fill="url(#${id}c)"/><rect x="${N(x - 13 - (s < 0 ? 0 : -15))}" y="118" width="11" height="40" rx="5.500" fill="#0d0e11"/><path d="M${N(x + s * 1 - 5)} 122q3 -4 8 -4" fill="none" stroke="#aab2bf" stroke-width="2.400" stroke-linecap="round" opacity=".7"/>`
+      ? `<rect x="${N(x - 13)}" y="113" width="26" height="50" rx="13" fill="url(#${id}c)"${white ? ` stroke="${kitLow}" stroke-width="1.200"` : ''}/><rect x="${N(x - 13 - (s < 0 ? 0 : -15))}" y="118" width="11" height="40" rx="5.500" fill="${mix(kit, white ? '#46577c' : '#000000', white ? 0.28 : 0.65)}"/><path d="M${N(x + s * 1 - 5)} 122q3 -4 8 -4" fill="none" stroke="${kitLit}" stroke-width="2.400" stroke-linecap="round" opacity=".8"/>`
       : '';
   };
 
@@ -399,7 +417,7 @@ export function face(look, mood, id, cls = '') {
 <radialGradient id="${id}s" cx=".36" cy=".3" r=".82"><stop stop-color="${lit}"/><stop offset=".45" stop-color="${skin}"/><stop offset="1" stop-color="${dim}"/></radialGradient>
 <radialGradient id="${id}h" gradientUnits="userSpaceOnUse" cx="84" cy="${N(60 - 50 * m.hair)}" r="${N(170 * m.hair)}"><stop stop-color="${mix(hairC, '#ffffff', 0.2)}"/><stop offset=".5" stop-color="${hairC}"/><stop offset="1" stop-color="${mix(hairC, '#000000', 0.4)}"/></radialGradient>
 <radialGradient id="${id}n" cx=".4" cy=".25" r=".8"><stop stop-color="${mix(lit, '#ffffff', 0.12)}"/><stop offset="1" stop-color="${skin}" stop-opacity=".2"/></radialGradient>
-<linearGradient id="${id}c" x2="1" y2="1"><stop stop-color="#4b515c"/><stop offset=".5" stop-color="#1d1f25"/><stop offset="1" stop-color="#090a0c"/></linearGradient>
+<linearGradient id="${id}c" x2="1" y2="1"><stop stop-color="${mix(kit, '#ffffff', white ? 0.8 : 0.18)}"/><stop offset=".5" stop-color="${mix(kit, kitLow, 0.3)}"/><stop offset="1" stop-color="${kitLow}"/></linearGradient>
 <clipPath id="${id}k"><path d="${head}"/></clipPath></defs>
 <g class="hair">${hair.back}${phones}</g>${ear(-1)}${ear(1)}<path d="${head}" fill="url(#${id}s)"/><g clip-path="url(#${id}k)">${beard}${blush}</g>${stache}${lipsBig}${nose}${m.shades ? '' : eye(0) + eye(1)}${brow(0)}${brow(1)}<g class="hair">${hair.front}</g>${cup(-1)}${cup(1)}${specs}${tears}${shades}${ding}${extra}</svg>`;
 }
