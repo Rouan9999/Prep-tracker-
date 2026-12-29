@@ -1,5 +1,6 @@
 -- Food points used to need nearly a full day of eating before they moved. Now they grow with every meal: the food
--- score (js/fuel.js, change them together) times how much of the day's calories are in.
+-- score (js/fuel.js, change them together) times how much of the day's calories are in. `prep_private.near` is no
+-- longer used.
 
 -- How well what has been eaten so far fits the day's targets, 0 to 1, times the share of the day's calories eaten.
 -- Protein, carbs and fat should come in at the same pace as the calories. Protein behind that pace costs, extra
@@ -154,4 +155,3 @@ $$;
 
 -- judge every day so far the new way, each against the targets it had
 select prep_private.score(user_id, day) from prep_private.scores;
-drop function prep_private.near(numeric, numeric);
