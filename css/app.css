@@ -2639,10 +2639,10 @@ button.shout {
   padding-top: calc(44px + var(--top));
 }
 .sh {
-  padding-bottom: calc(28px + var(--low));
+  padding-bottom: calc(28px + max(var(--low), var(--keys, 0px)));
 }
 .sh.low {
-  margin-bottom: max(8px, var(--low));
+  margin-bottom: calc(max(8px, var(--low)) + var(--keys, 0px));
 }
 .out #dock,
 .out #fade {

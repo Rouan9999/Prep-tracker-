@@ -1415,6 +1415,7 @@ const drawSheet = focus => {
     i?.focus();
     if (i?.tagName === 'INPUT') i.select();
   }
+  fit();
 };
 const closeSheet = () => {
   if (!sheet) return;
@@ -1425,6 +1426,7 @@ const closeSheet = () => {
   answer = null;
   $('#sheet').hidden = true;
   $('#sheet').innerHTML = '';
+  fit();
   for (const e of [app, $('#dock')]) e.inert = false;
   render(true);
   app
@@ -2789,14 +2791,31 @@ app.addEventListener('submit', async ev => {
   }
 });
 
-/* on a phone, keep an open sheet above the keyboard */
+/* On a phone, keep an open sheet's content above the keyboard. The sheet always covers the whole screen and only
+   gets room at the bottom, because iPhones don't always say when the keyboard has closed. */
 const view = window.visualViewport;
-const fit = () => {
-  const up = innerWidth < 600 && innerHeight - view.height > 80;
-  $('#sheet').style.cssText = up ? `top:${view.offsetTop}px;height:${view.height}px;bottom:auto` : '';
+const keys = () => {
+  const e = document.activeElement;
+  return (
+    $('#sheet').contains(e) && e.matches('textarea,input:not([type=checkbox],[type=radio],[type=file],[type=range])')
+  );
 };
-view?.addEventListener('resize', fit);
-view?.addEventListener('scroll', fit);
+function fit(show) {
+  if (!view) return;
+  const up = innerWidth < 600 && innerHeight - view.height > 80 && keys(),
+    s = $('#sheet').style;
+  s.top = up ? view.offsetTop + 'px' : '';
+  s.setProperty('--keys', up ? Math.max(0, innerHeight - view.height - view.offsetTop) + 'px' : '0px');
+  if (!up || !show) return;
+  const r = document.activeElement.getBoundingClientRect(),
+    under = r.bottom + 16 - view.offsetTop - view.height;
+  if (under > 0) $('#sheet .sh').scrollTop += under;
+}
+view?.addEventListener('resize', () => fit(true));
+view?.addEventListener('scroll', () => fit());
+$('#sheet').addEventListener('focusin', () => fit(true));
+$('#sheet').addEventListener('focusout', () => setTimeout(fit, 60));
+document.addEventListener('visibilitychange', () => fit());
 
 tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 start({
