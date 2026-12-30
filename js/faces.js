@@ -1,6 +1,6 @@
 // Cartoon heads that react to the score. This file only knows how to draw: what somebody looks like (`look`) comes
 // with the scores from the database, so nobody's likeness is in here.
-// look: {hair: 'afro' | 'curls', hairColor, skin, eyes, lips, lipsLow, phones: colors, long, jaw, lid, nose, full,
+// look: {hair: 'afro' | 'curls' | 'crop', hairColor, skin, eyes, lips, lipsLow, phones: colors, long, jaw, lid, nose, full,
 //        brow, size (how far the hair stands off, 1 is huge), high (a higher hairline): numbers,
 //        glasses, studs, goatee, stache: true}
 const N = n => +n.toFixed(1);
@@ -227,12 +227,94 @@ function curls(id, c, full) {
   };
 }
 
+/* A short straight crop, cut choppy, with a short fringe. It spikes up on a good day and lies flat on a bad one. */
+const cropLift = full => 5 + Math.max(0, full - 1) * 118 - Math.max(0, 1 - full) * 14;
+function crop(id, c, full, w) {
+  const roll = dice(909),
+    up = cropLift(full),
+    limp = Math.max(0, 0.93 - full) * 75,
+    dark = mix(c, '#000000', 0.45),
+    light = mix(c, '#ffffff', 0.2),
+    rx = w + 6,
+    ry = 78,
+    cy = 124,
+    at = (a, q = 1) => [120 + Math.cos(a) * rx * q, cy + Math.sin(a) * ry * q],
+    /* one tuft: a wide root, a bent middle, a sharp end */
+    tuft = (x, y, a, len, wide, bend) => {
+      const dx = Math.cos(a),
+        dy = Math.sin(a),
+        mx = x + dx * len * 0.55 - dy * bend,
+        my = y + dy * len * 0.55 + dx * bend;
+      return `M${N(x - dy * wide)} ${N(y + dx * wide)}Q${N(mx - dy * wide * 0.7)} ${N(my + dx * wide * 0.7)} ${N(x + dx * len)} ${N(y + dy * len)}Q${N(mx + dy * wide * 0.5)} ${N(my - dx * wide * 0.5)} ${N(x + dy * wide)} ${N(y - dx * wide)}Z`;
+    };
+  let edge = '',
+    inner = '',
+    shine = '',
+    fringe = '',
+    cut = '';
+  const n = 27;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1),
+      a = Math.PI * (1.04 + t * 0.92),
+      top = Math.sin(t * Math.PI),
+      [x, y] = at(a, 0.93),
+      stand =
+        a + (t - 0.42) * -0.5 * Math.min(1, up / 20) + (up < 8 ? (t < 0.45 ? -0.75 : 0.75) : (roll() - 0.5) * 0.35);
+    edge += tuft(x, y, stand, 6 + top * 4 + up * (0.25 + top * (0.75 + roll() * 0.4)), 6.5, (roll() - 0.5) * 6);
+  }
+  for (let i = 0; i < 46; i++) {
+    const t = roll(),
+      a = Math.PI * (1.06 + t * 0.88),
+      q = 0.5 + roll() * 0.42,
+      [x, y] = at(a, q),
+      down = Math.PI / 2 + (120 - x) * -0.011 + (roll() - 0.5) * 0.3,
+      way = up > 14 && q > 0.72 ? a + (roll() - 0.5) * 0.3 : down,
+      d = tuft(x, y, way, 13 + roll() * 9 + (way === a ? up * 0.3 : 0), 1.5, (roll() - 0.5) * 4);
+    if (y > 96) continue;
+    if (x < 128 && roll() > 0.45) shine += d;
+    else inner += d;
+  }
+  for (let i = 0; i < 15; i++) {
+    const t = i / 14,
+      x = 120 + (t - 0.5) * 2 * (w - 9),
+      side = Math.abs(t - 0.5) * 2,
+      y = 80 + side * side * 9;
+    const d = tuft(
+      x,
+      y,
+      Math.PI / 2 + (0.45 - t) * 0.35 + (roll() - 0.5) * 0.3,
+      13 + roll() * 9 + limp + side * 4 - Math.min(5, up * 0.12),
+      6,
+      (roll() - 0.5) * 5,
+    );
+    fringe += d;
+    if (i % 2) cut += tuft(x + 2, y - 8, Math.PI / 2 + (0.45 - t) * 0.35, 20 + roll() * 6 + limp, 1.4, 1);
+  }
+  /* down in front of the ears, ending ragged */
+  const burn = s => {
+    const x = 120 + s * (w - 1);
+    return `M${N(x + s * 7)} 104L${N(x + s * 6)} 134L${N(x + s * 3)} 142L${N(x + s * 1)} 136L${N(x - s * 2)} 144L${N(x - s * 4)} 132Q${N(x - s * 6)} 112 ${N(x - s * 14)} 90L${N(x - s * 4)} 80Z`;
+  };
+  const [lx, ly] = at(Math.PI * 1.02);
+  const cap = `M${N(lx)} ${N(ly)}A${N(rx)} ${ry} 0 0 1 ${N(240 - lx)} ${N(ly)}L${N(120 + w - 12)} 96Q120 70 ${N(120 - w + 12)} 96Z`;
+  return {
+    box: [0, 0, 0],
+    back: '',
+    front: `<g fill="url(#${id}h)"><path d="${edge}"/><path d="${cap}"/><path d="${burn(-1)}"/><path d="${burn(1)}"/><path d="${fringe}"/></g><path d="${inner}${cut}" fill="${dark}" opacity=".7"/><path d="${shine}" fill="${light}" opacity=".75"/>`,
+  };
+}
+
 const sized = look => (look.size > 0 && look.size <= 1 ? look.size : 1);
 /* where a crown sits, as a share of the picture's height: it rides on the hair, whatever the hair is up to */
 export const crownAt = (look, mood) => {
   const h = (MOODS[mood] || MOODS.neutral).hair,
     box = afroBox(h, sized(look)),
-    top = look.hair === 'curls' ? 91 - 94 * (1 + (h - 1) * 1.1) : box.cy - box.ry - 6;
+    top =
+      look.hair === 'crop'
+        ? 40 - cropLift(h) * 0.7
+        : look.hair === 'curls'
+          ? 91 - 94 * (1 + (h - 1) * 1.1)
+          : box.cy - box.ry - 6;
   return N(((top - 4) / 280) * 100);
 };
 
@@ -255,14 +337,16 @@ export function face(look, mood, id, cls = '') {
     slim = num('long', 0),
     jaw = num('jaw', 0),
     browW = num('brow', 7);
-  const hair = (look.hair === 'curls' ? curls : afro)(id, hairC, m.hair, sized(look), num('high', 0));
-
   /* the head: `long` narrows it, `jaw` squares it off */
   const w = 59 - slim * 6,
     j = 37 + jaw * 9 - slim * 3,
     chin = 221 + slim * 4 + (m.drop || 0),
     L = 120 - w,
-    Rr = 120 + w;
+    Rr = 120 + w,
+    hair =
+      look.hair === 'crop'
+        ? crop(id, hairC, m.hair, w)
+        : (look.hair === 'curls' ? curls : afro)(id, hairC, m.hair, sized(look), num('high', 0));
   const head = `M${N(L)} 126C${N(L - 2)} 82 ${N(120 - w * 0.55)} 62 120 62C${N(120 + w * 0.55)} 62 ${N(Rr + 2)} 82 ${N(Rr)} 126C${N(Rr)} 158 ${N(Rr - 3)} 182 ${N(120 + j)} ${N(chin - 19)}C${N(120 + j * 0.66)} ${N(chin - 3)} ${N(120 + 14)} ${chin} 120 ${chin}C${N(120 - 14)} ${chin} ${N(120 - j * 0.66)} ${N(chin - 3)} ${N(120 - j)} ${N(chin - 19)}C${N(L + 3)} 182 ${N(L)} 158 ${N(L)} 126Z`;
   const ear = s => {
     const x = 120 + s * (w + 3);
@@ -405,17 +489,22 @@ export function face(look, mood, id, cls = '') {
     kitLow = mix(kit, white ? '#46577c' : '#000000', white ? 0.42 : 0.6),
     kitLit = mix(kit, '#ffffff', white ? 0.9 : 0.5),
     normal = afroBox(1, sized(look)),
-    bt = N(look.hair === 'curls' ? 11 : normal.cy - normal.ry + 4),
-    bx = N(look.hair === 'curls' ? 23 : 120 - normal.rx * 0.99),
+    bt = N(look.hair === 'crop' ? 41 : look.hair === 'curls' ? 11 : normal.cy - normal.ry + 4),
+    bx = N(look.hair === 'crop' ? 53 : look.hair === 'curls' ? 23 : 120 - normal.rx * 0.99),
     band = `M50 140C${bx} 100 ${N(bx + 2)} ${bt} 120 ${bt}S${N(240 - bx)} 100 190 140`,
     [cy, rx, ry] = hair.box;
   const phones = look.phones
     ? `<clipPath id="${id}b"><ellipse cx="120" cy="${N(cy)}" rx="${N(rx)}" ry="${N(ry)}"/></clipPath><g clip-path="url(#${id}b)"><path d="${band}" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="18" transform="translate(0 4)"/></g><path d="${band}" fill="none" stroke="${kitLow}" stroke-width="14"/><path d="${band}" fill="none" stroke="${kit}" stroke-width="${white ? 11 : 13}"/><path d="M${N(bx + 20)} 118C${N(bx + 8)} 78 ${N(bx + 18)} ${N(bt - 3)} 120 ${N(bt - 3)}" fill="none" stroke="${kitLit}" stroke-width="2.800" stroke-linecap="round" opacity=".85"/>`
     : '';
+  /* big over-ear cups, leaning in toward the jaw: an arm from the band, the shell, and the cushion against the face.
+     They sit higher over earrings, so those still show. */
+  const cupY = look.studs ? 131 : 150;
   const cup = s => {
-    const x = 120 + s * (w + 8);
+    const x = N(120 + s * (w + 9)),
+      line = white ? ` stroke="${kitLow}" stroke-width="1.200"` : '',
+      left = (from, wide) => N(s > 0 ? x + from : x - from - wide);
     return look.phones
-      ? `<rect x="${N(x - 13)}" y="107" width="26" height="49" rx="13" fill="url(#${id}c)"${white ? ` stroke="${kitLow}" stroke-width="1.200"` : ''}/><rect x="${N(x - 13 - (s < 0 ? 0 : -15))}" y="112" width="11" height="39" rx="5.500" fill="${mix(kit, white ? '#46577c' : '#000000', white ? 0.28 : 0.65)}"/><path d="M${N(x + s * 1 - 5)} 116q3 -4 8 -4" fill="none" stroke="${kitLit}" stroke-width="2.400" stroke-linecap="round" opacity=".8"/>`
+      ? `<g transform="rotate(${s * 7} ${x} ${cupY})"><rect x="${left(-15, 13)}" y="${cupY - 23}" width="13" height="46" rx="6.500" fill="${mix(kit, white ? '#46577c' : '#000000', white ? 0.34 : 0.65)}"/><rect x="${left(-8, 24)}" y="${cupY - 27}" width="24" height="54" rx="10" fill="url(#${id}c)"${line}/><path d="M${N(x + s * 5)} ${cupY - 34}Q${N(x + s * 13)} ${cupY - 20} ${N(x + s * 9)} ${cupY - 2}" fill="none" stroke="${mix(kit, kitLow, white ? 0.35 : 0.2)}" stroke-width="6" stroke-linecap="round"/><path d="M${N(x + s * 4)} ${cupY - 33}Q${N(x + s * 11.5)} ${cupY - 20} ${N(x + s * 8)} ${cupY - 4}M${N(x - s * 1)} ${cupY - 12}v24" fill="none" stroke="${kitLit}" stroke-width="2.200" stroke-linecap="round" opacity=".8"/></g>`
       : '';
   };
 
