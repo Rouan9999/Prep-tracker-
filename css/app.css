@@ -3474,14 +3474,14 @@ button.unshoot {
 .picks button:disabled {
   opacity: 0.45;
 }
-.aims {
+.rep-in {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 12px;
   margin-top: 14px;
 }
-.aims input {
+.rep-in input {
   width: 74px;
   height: 74px;
   padding: 0;
@@ -3496,7 +3496,7 @@ button.unshoot {
   background: radial-gradient(circle closest-side, var(--b1) 66%, var(--b2) 69% 86%, var(--b1) 90%);
   box-shadow: var(--s1);
 }
-.aims input:focus-visible {
+.rep-in input:focus-visible {
   outline: 3px solid var(--mark);
   outline-offset: 2px;
 }
@@ -3847,7 +3847,7 @@ button.pile {
   place-items: center;
   overflow: hidden;
 }
-.glass,
+.lens .glass,
 .frame canvas {
   position: relative;
   aspect-ratio: 3 / 4;
@@ -3857,23 +3857,23 @@ button.pile {
   border-radius: 22px;
   background: #15171b;
 }
-.glass video,
-.glass img {
+.lens .glass video,
+.lens .glass img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.glass .over {
+.lens .glass .over {
   opacity: 0.4;
 }
-.glass .over:not([src]) {
+.lens .glass .over:not([src]) {
   visibility: hidden;
 }
 /* the front camera shows a mirror, as people expect, but the photo is kept the way others see you */
-.glass.mirror video,
-.glass.mirror img {
+.lens .glass.mirror video,
+.lens .glass.mirror img {
   transform: scaleX(-1);
 }
 .lens .zoom {
@@ -3920,13 +3920,13 @@ button.pile {
     opacity: 1;
   }
 }
-.picks {
+.lens-set {
   display: flex;
   justify-content: center;
   gap: 10px;
   padding: 16px 16px 4px;
 }
-.picks button {
+.lens-set button {
   height: 40px;
   min-height: 0;
   padding: 0 17px;

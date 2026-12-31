@@ -1412,7 +1412,7 @@ SHEETS.part = () => {
   return [
     esc(nice(e.name)),
     `<div class="row got"><button class="plain" data-a="whole">${chev(0)}${esc(w.title)}</button></div>${body(lit([e]), 'both', `Trains ${muscles([e]).toLowerCase()}`, 'lay')}<p class="big-say ctr">${muscles([e])}</p>${e.note ? `<p class="mute ctr" style="margin-top:6px">${esc(e.note)}</p>` : ''}
-<h3 class="ctr" style="margin-top:26px">Reps for each set</h3><div class="aims" data-n="${n}">${e.sets.map((r, j) => `<input data-f="aim" data-i="${j}" aria-label="Reps for set ${j + 1}" autocomplete="off" autocapitalize="off" autocorrect="off" maxlength="12" value="${esc(/fail/i.test(r) ? 'max' : r)}">`).join('')}</div>
+<h3 class="ctr" style="margin-top:26px">Reps for each set</h3><div class="rep-in" data-n="${n}">${e.sets.map((r, j) => `<input data-f="aim" data-i="${j}" aria-label="Reps for set ${j + 1}" autocomplete="off" autocapitalize="off" autocorrect="off" maxlength="12" value="${esc(/fail/i.test(r) ? 'max' : r)}">`).join('')}</div>
 <div class="count"><button data-a="fewer" aria-label="One set less" ${n > 1 ? '' : 'disabled'}>−</button><b>${n} ${n === 1 ? 'set' : 'sets'}</b><button data-a="more" aria-label="One set more" ${n < 10 ? '' : 'disabled'}>+</button></div>
 <button class="go big" style="margin-top:26px" data-a="swapin">${swapIcon}Swap exercise</button>
 <div class="duo" style="margin-top:12px"><button data-a="shift" data-v="-1" ${i ? '' : 'disabled'}>Move up</button><button data-a="shift" data-v="1" ${i < w.ex.length - 1 ? '' : 'disabled'}>Move down</button></div>

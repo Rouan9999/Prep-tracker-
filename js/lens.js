@@ -54,7 +54,7 @@ export function openCamera({ title, tip, lines, done }) {
     `<header><button data-do="shut" aria-label="Close">${sign(X)}</button><b>${esc(title)}</b><button data-do="flip" aria-label="Switch camera">${sign(TURN)}</button></header>
 <div class="frame"><div class="glass"><video playsinline muted autoplay></video><img class="over" alt=""><button class="zoom" data-do="zoom" hidden></button></div><canvas hidden></canvas><b class="count" aria-live="assertive"></b></div>
 <p class="tell">${esc(tip)}</p>
-<div class="picks"><button data-do="line"></button><button data-do="time"></button></div>
+<div class="lens-set"><button data-do="line"></button><button data-do="time"></button></div>
 <footer class="live"><label aria-label="Pick from your photos">${sign(ROLL)}<input type="file" accept="image/*"></label><button class="snap" data-do="snap" aria-label="Take the photo"></button><i></i></footer>
 <footer class="kept" hidden><button data-do="retake">Retake</button><button class="yes" data-do="keep">Use this photo</button></footer>`,
     title,
@@ -176,7 +176,7 @@ export function openCamera({ title, tip, lines, done }) {
     k.getContext('2d').drawImage(c, 0, 0);
     k.hidden = false;
     $('.glass').hidden = true;
-    $('.picks').hidden = true;
+    $('.lens-set').hidden = true;
     $('.live').hidden = true;
     $('.kept').hidden = false;
     $('[data-do=flip]').hidden = true;
@@ -200,7 +200,7 @@ export function openCamera({ title, tip, lines, done }) {
     frame = null;
     $('canvas').hidden = true;
     $('.glass').hidden = false;
-    $('.picks').hidden = false;
+    $('.lens-set').hidden = false;
     $('.live').hidden = false;
     $('.kept').hidden = true;
     $('[data-do=flip]').hidden = false;
