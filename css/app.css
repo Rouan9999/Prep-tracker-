@@ -880,6 +880,15 @@ details[open] > summary::after {
   font-size: 15px;
   color: var(--mute);
 }
+.step-days button {
+  min-height: 54px;
+  line-height: 1.25;
+}
+.step-days small {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+}
 .sw [aria-pressed='true'] {
   background: var(--face);
   color: var(--ink);
@@ -1451,7 +1460,7 @@ button.bare {
   margin: 22px -4px 0;
   min-height: 154px;
 }
-.wk div {
+.wk button {
   position: relative;
   width: 32px;
   font-size: 13px;
@@ -1463,7 +1472,16 @@ button.bare {
   color: var(--ink);
   font-weight: 800;
 }
-.wk div::before {
+.wk button:disabled {
+  opacity: 1;
+}
+/* easier to hit than the bar itself */
+.wk button::after {
+  content: '';
+  position: absolute;
+  inset: -14px -9px -8px;
+}
+.wk button::before {
   content: '';
   position: absolute;
   left: 9px;

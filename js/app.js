@@ -623,7 +623,7 @@ ${vWater()}
         h = Math.max(14, Math.round((n / mx) * 126)),
         H = Math.max(h, Math.round((gd / mx) * 126)),
         col = n && n >= gd ? 'ok' : 'mark';
-      return `<div role="img" class="${d === date ? 'n' : ''}" aria-label="${fmt(d, { weekday: 'long' })}: ${n ? N(n) + ' steps' : 'not logged'}"><span style="height:${H}px">${n ? `<i style="height:${h}px;--c:var(--${col});--c1:var(--${col}1);--c2:var(--${col}2)"></i>` : ''}</span>${fmt(d, { weekday: 'narrow' })}</div>`;
+      return `<button class="bare ${d === date ? 'n' : ''}" data-a="sheet" data-v="steps" data-k="${d}" ${d > today() ? 'disabled' : ''} aria-label="${fmt(d, { weekday: 'long' })}: ${n ? N(n) + ' steps' : 'not logged'}. Change it"><span style="height:${H}px">${n ? `<i style="height:${h}px;--c:var(--${col});--c1:var(--${col}1);--c2:var(--${col}2)"></i>` : ''}</span>${fmt(d, { weekday: 'narrow' })}</button>`;
     })
     .join(
       '',
@@ -1050,7 +1050,15 @@ const startCardio = (v, type) => {
 
 /* ---- logging sheets: opened from Today or the + button, fields save as they are typed ---- */
 let sheet = '',
-  cdraft = null;
+  cdraft = null,
+  hike = null;
+/* steps are often only known the next day, so their sheet holds two days: { day: the one shown, pair, put: typed yet } */
+const hikeOn = d => {
+  const last = d >= add(today(), -1) ? today() : d;
+  return { day: d, pair: [add(last, -1), last], put: false };
+};
+const dayName = d => (d === today() ? 'Today' : d === add(today(), -1) ? 'Yesterday' : fmt(d, { weekday: 'long' }));
+const stepsOn = d => (has(day(d).steps) ? N(day(d).steps) : 'Not logged');
 const stp = (id, f, val, lab, mode = 'decimal', ph = '') =>
   `<div class="stp"><button data-a="nudge" data-v="-1" data-k="${id}" aria-label="Less">−</button><div><input id="${id}" inputmode="${mode}" autocomplete="off" data-f="${f}" value="${esc(val)}" placeholder="${esc(ph)}"><label for="${id}">${lab}</label></div><button data-a="nudge" data-v="1" data-k="${id}" aria-label="More">+</button></div>`;
 const SHEETS = {
@@ -1082,9 +1090,17 @@ const SHEETS = {
     ];
   },
   steps() {
+    hike ??= hikeOn(date);
     return [
       'Steps',
-      `<div class="ctr" style="margin-block:22px 26px"><input class="one" id="steps" inputmode="numeric" autocomplete="off" aria-label="Steps" data-f="steps" value="${esc(day(date).steps)}" placeholder="0"><p class="mute" style="margin-top:4px">of ${N(goalOn(date) || 0)}, from Fitness or Health</p></div><button class="go big" data-a="close" data-v="save">Save</button>`,
+      `<div class="sw step-days" role="group" aria-label="Day" style="margin-top:16px">${hike.pair
+        .map(
+          d =>
+            `<button aria-pressed="${d === hike.day}" data-a="stepday" data-v="${d}">${dayName(d)}<small>${stepsOn(d)}</small></button>`,
+        )
+        .join(
+          '',
+        )}</div><div class="ctr" style="margin-block:22px 26px"><input class="one" id="steps" inputmode="numeric" autocomplete="off" aria-label="Steps" data-f="steps" value="${esc(day(hike.day).steps)}" placeholder="0"><p class="mute" style="margin-top:4px">of <span id="step-goal">${N(goalOn(hike.day) || 0)}</span>, from Fitness or Health</p></div><button class="go big" data-a="close" data-v="save">Save</button>`,
     ];
   },
   cardio() {
@@ -1769,7 +1785,7 @@ const drawSheet = focus => {
     y = open && open.dataset.k === key ? open.scrollTop : 0,
     [t, h] = SHEETS[sheet]();
   $('#sheet').innerHTML =
-    `<div class="sh ${sheet === 'add' || sheet === 'day' ? 'low' : ''} ${open ? 'still' : ''}" data-k="${key}" role="dialog" aria-modal="true" aria-label="${t}"><div class="row"><h2>${t}${date === today() || ['workout', 'day', 'meals', 'why', 'coach', 'lib', 'part'].includes(sheet) ? '' : ', ' + fmt(date)}</h2><button class="plain" data-a="close">Close</button></div>${h}</div>`;
+    `<div class="sh ${sheet === 'add' || sheet === 'day' ? 'low' : ''} ${open ? 'still' : ''}" data-k="${key}" role="dialog" aria-modal="true" aria-label="${t}"><div class="row"><h2>${t}${date === today() || ['workout', 'day', 'meals', 'why', 'coach', 'lib', 'part', 'steps'].includes(sheet) ? '' : ', ' + fmt(date)}</h2><button class="plain" data-a="close">Close</button></div>${h}</div>`;
   $('#sheet').hidden = false;
   $('#sheet .sh').scrollTop = y;
   drawFigures($('#sheet'));
@@ -1791,6 +1807,7 @@ const closeSheet = () => {
   part = '';
   if (meal) letGo();
   cdraft = null;
+  hike = null;
   answer = null;
   $('#sheet').hidden = true;
   $('#sheet').innerHTML = '';
@@ -2556,7 +2573,11 @@ shell.addEventListener('input', ev => {
     if (!bad(v !== null && !(v >= 80 && v <= 500))) put({ weight: v });
   } else if (f === 'steps') {
     v = num(t.value, 1);
-    if (!bad(Number.isNaN(v) || v > 150000)) put({ steps: v });
+    if (!bad(Number.isNaN(v) || v > 150000)) {
+      save('days/' + hike.day, { date: hike.day, steps: v });
+      hike.put = true;
+      $(`.step-days [data-v="${hike.day}"] small`).textContent = stepsOn(hike.day);
+    }
   } else if (f === 'water') {
     v = num(t.value, 1);
     if (!bad(Number.isNaN(v) || v > 400)) {
@@ -3034,6 +3055,7 @@ document.addEventListener('click', ev => {
     }
     sheet = v;
     arg = b.dataset.k || '';
+    if (v === 'steps') hike = hikeOn(arg || date);
     if (v === 'coach') {
       link = null;
       askLink('look');
@@ -3043,11 +3065,23 @@ document.addEventListener('click', ev => {
   }
   if (a === 'close') {
     const i = v && $('#weight,#steps,#water');
-    if (i && !i.value.trim()) {
+    if (i && !i.value.trim() && !hike?.put) {
       i.focus();
       return;
     }
     closeSheet();
+    return;
+  }
+  if (a === 'stepday') {
+    /* changed in place, and back to typing right away, so the keyboard stays up */
+    hike.day = v;
+    for (const x of b.parentElement.children) x.setAttribute('aria-pressed', x === b);
+    const i = $('#steps');
+    i.value = day(v).steps ?? '';
+    i.removeAttribute('aria-invalid');
+    $('#step-goal').textContent = N(goalOn(v) || 0);
+    i.focus({ preventScroll: true });
+    i.select();
     return;
   }
   if (a === 'ctype') {
