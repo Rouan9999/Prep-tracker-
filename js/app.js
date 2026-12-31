@@ -1453,6 +1453,8 @@ const openLib = o => {
     kit: '',
     hunt: '',
     pick: null,
+    /* sets already logged go along if they are all done: then they were most likely done on the new one */
+    carry: o.mode === 'swap' && !o.plan && now.some(e => e.id === o.id && doneN(e) >= e.n),
   };
   sheet = 'lib';
   drawSheet(true);
@@ -1489,10 +1491,22 @@ SHEETS.lib = () => {
   if (pick) {
     const one = [{ name: pick.base, sets: [''] }],
       l = lastOf(pick.name, add(today(), 1)),
-      say = mode === 'swap' ? 'Swap' : 'Add';
+      say = mode === 'swap' ? 'Swap' : 'Add',
+      old = mode === 'swap' && !inPlan && list().find(e => e.id === lib.id),
+      done = old ? setsOf(old.x) : [];
     return [
       title,
       `<div class="row got"><button class="plain" data-a="rack">${chev(0)}Exercises</button></div>${body(lit(one), 'both', `Trains ${does(pick).toLowerCase()}`, 'lay')}<p class="big-say ctr">${esc(nice(pick.name))}</p><p class="mute ctr" style="margin-top:6px">${does(pick)}${canHelp(pick.name) ? '. Assisted or not, you pick set by set' : ''}</p>${l ? `<p class="ctr" style="margin-top:6px">Last ${esc(setsOf(l.e).map(show).join(', '))} on ${fmt(l.d)}</p>` : ''}
+${
+  done.length
+    ? `<p class="ctr" style="margin-top:24px">You already logged ${esc(done.map(show).join(' and '))}. Which one ${done.length > 1 ? 'were those' : 'was that'} on?</p><div class="sw" role="group" aria-label="The logged sets" style="margin-top:12px">${[
+        ['1', 'The new one'],
+        ['', 'The old one'],
+      ]
+        .map(([c, t]) => `<button aria-pressed="${!!lib.carry === !!c}" data-a="carry" data-v="${c}">${t}</button>`)
+        .join('')}</div>`
+    : ''
+}
 ${
   inPlan
     ? `<button class="go big" style="margin-top:24px" data-a="put" data-v="always">${say} it ${mode === 'swap' ? 'into' : 'to'} ${of}</button>`
@@ -1567,15 +1581,14 @@ const put = always => {
         : [...ex, { id, name, sets, warm: '', note: '' }],
     );
   let to = id;
-  if (did) {
-    /* sets already done stay with the exercise they were done on */
+  if (did && !lib.carry) {
+    /* done on the old one: those stay with it, and the new one gets all of its own */
     to = 'x' + Date.now().toString(36);
-    const left = Math.max(1, e.n - did);
     save(L, {
       ...base,
       ex: {
         [id]: { cut: true },
-        [to]: { name, added: true, after: id, count: left, target: sets.slice(-left), unit },
+        [to]: { name, added: true, after: id, count: e.n, target: sets, unit },
       },
     });
   } else save(L, { ...base, ex: { [id]: { name } } });
@@ -1980,7 +1993,7 @@ function vWorkout() {
   }).join('')}</div>
 ${
   full
-    ? `<div class="card lift"><h2 class="ctr" style="font-size:22px">All ${e.n} sets logged</h2><button class="go big" data-a="ex" data-v="${i + 1}">${i + 1 < xs.length ? 'Next exercise' : 'Finish up'}</button></div>`
+    ? `<div class="card lift"><h2 class="ctr" style="font-size:22px">${e.n > 1 ? `All ${e.n} sets logged` : 'Set logged'}</h2><button class="go big" data-a="ex" data-v="${i + 1}">${i + 1 < xs.length ? 'Next exercise' : 'Finish up'}</button></div>`
     : `<div class="card lift"><div class="row"><h2>Set ${si + 1}${t ? `: ${/\d$/.test(t) ? esc(t.replace('-', ' to ')) + ' reps' : esc(t).toLowerCase()}` : ''}</h2>${beat ? `<p class="beat">Beat ${esc(show(beat).replace('×', ' × '))}</p>` : ''}</div>
 ${canHelp(e.name) ? `<div class="row help"><span><b>Assisted</b><br><span class="mute sm">${d.help ? 'Type how much the machine takes off' : 'Turn on for the machine or a band'}</span></span><button class="tog" role="switch" aria-label="Assisted" aria-checked="${d.help}" data-a="help"></button></div>` : ''}
 ${[
@@ -2793,6 +2806,11 @@ document.addEventListener('click', ev => {
   if (a === 'choose') {
     const name = cap(lib.hunt.trim());
     lib.pick = lib.all.find(x => x.id === v) || { id: keyOf(name), name, base: name };
+    drawSheet();
+    return;
+  }
+  if (a === 'carry') {
+    lib.carry = !!v;
     drawSheet();
     return;
   }

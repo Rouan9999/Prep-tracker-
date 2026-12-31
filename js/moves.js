@@ -296,10 +296,12 @@ const like = (a, b) => {
     (HOW.some(h => h.test(a) && h.test(b)) ? 3 : 0)
   );
 };
+/* the same move on other equipment comes first: what's in the parentheses is all that differs */
+const plain = n => keyOf(n.replace(/\s*\(.*\)/, ''));
 export const standIns = (name, list) =>
   list
     .filter(x => x.id !== keyOf(name))
-    .map(x => [like(name, x.base) + (x.yours ? 0.5 : 0), x])
+    .map(x => [like(name, x.base) + (x.yours ? 0.5 : 0) + (plain(x.base) === plain(name) ? 20 : 0), x])
     .filter(([n]) => n >= 4)
     .sort((a, b) => b[0] - a[0])
     .map(([, x]) => x);
